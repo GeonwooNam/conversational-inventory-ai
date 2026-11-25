@@ -125,5 +125,6 @@ SIMULATION = {
 SENSITIVITY = {
     "order_cost": [0.5, 1.0, 2.0],
     "holding_rate": [0.5, 1.0, 2.0],
-    "lead_time_scale": [1.0, 1.5, 2.0],
+    "lead_time_scale": [1.0, 1.5, 2.0],     # 리드타임 [min, max] 에 곱하고 반올림 (1.5 → 5~11일, 2.0 → 6~14일)
+    "lost_sale_cost_rate": [0.5, 1.0, 2.0], # 절감이 품절비 감소에서 나오므로 품절비 가정도 확인
 }

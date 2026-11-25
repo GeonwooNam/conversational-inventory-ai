@@ -46,18 +46,26 @@ def run_full():
     stats["xyz"] = stats["item_id"].map(classification.xyz_classify(data_prep.weekly_sales(daily)))
 
     proposed_table = policy.build_policy_table(stats)
-    baseline_table = policy.build_baseline_table(proposed_table)
     schema.validate_policy_table(proposed_table)
+    schema.validate_demand_history(history, proposed_table)
     proposed_table.to_csv(RESULTS / "policy_table.csv", index=False)
 
-    schema.validate_demand_history(history, proposed_table)
-    # 같은 seed → 두 방식이 같은 수요·리드타임을 겪는다 (공통 난수)
-    proposed = simulation.simulate_table(proposed_table, history)
-    baseline = simulation.simulate_table(baseline_table, history)
+    # 5.1 분류 결과
+    experiments.classification_summary(stats).to_csv(RESULTS / "5_1_classification.csv")
 
-    experiments.classification_summary(proposed_table).to_csv(RESULTS / "5_1_classification.csv")
-    experiments.compare_with_baseline(proposed, baseline).to_csv(RESULTS / "5_2_comparison.csv")
-    experiments.sensitivity(stats, history).to_csv(RESULTS / "5_3_sensitivity.csv")
+    # 5.2 기준 EOQ · 균일 안전재고 · 제안 · 비교안 (같은 seed → 같은 수요·리드타임, 공통 난수)
+    results = experiments.run_methods(stats, history)
+    for name, result in results.items():
+        schema.validate_result_table(result)
+        result.to_csv(RESULTS / f"result_{name}.csv", index=False)
+    comparison = experiments.compare_with_baseline(results)
+    comparison.to_csv(RESULTS / "5_2_comparison.csv", index=False)
+    experiments.plot_comparison(comparison, RESULTS / "5_2_comparison.png")
+
+    # 5.3 민감도 분석
+    sens = experiments.sensitivity(stats, history)
+    sens.to_csv(RESULTS / "5_3_sensitivity.csv", index=False)
+    experiments.plot_sensitivity(sens, RESULTS / "5_3_sensitivity.png")
     print("완료 → results/")
 
 

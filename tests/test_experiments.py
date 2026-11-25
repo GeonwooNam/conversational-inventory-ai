@@ -1,0 +1,57 @@
+"""
+실험 함수 검증 (가짜 데이터, 반복 횟수를 줄여 빠르게).
+"""
+
+import pandas as pd
+import pytest
+
+import config
+from src import experiments, mock
+
+
+@pytest.fixture(scope="module")
+def mock_stats():
+    table = mock.make_mock_policy_table()
+    history = mock.make_mock_demand_history(table)
+    stats = table[["item_id", "abc", "xyz", "unit_price", "demand_mean", "demand_std"]].copy()
+    stats["revenue_total"] = stats["unit_price"] * stats["demand_mean"] * 365
+    return stats, history
+
+
+def test_classification_summary(mock_stats):
+    stats, _ = mock_stats
+    s = experiments.classification_summary(stats)
+    assert list(s.index) == experiments.GROUPS
+    assert s["n_items"].sum() == len(stats)
+    assert s["revenue_share"].sum() == pytest.approx(1.0)
+
+
+def test_compare_with_baseline(mock_stats):
+    stats, history = mock_stats
+    results = experiments.run_methods(stats, history, n_runs=20)
+    assert set(results) == set(experiments.METHODS)
+    comp = experiments.compare_with_baseline(results)
+    base = comp[comp["method"] == "baseline"]
+    assert (base["diff_vs_base"].abs() < 1e-9).all()
+    total = comp[(comp["scope"] == "전체") & (comp["method"] == "proposed")].iloc[0]
+    assert total["total_cost"] == pytest.approx(results["proposed"]["total_cost"].sum())
+    assert total["n_items"] == len(stats)
+
+
+def test_scaled_config_restores():
+    before_cost, before_lt = dict(config.COST), dict(config.LEAD_TIME)
+    with experiments.scaled_config("order_cost", 2.0):
+        assert config.COST["order_cost"] == before_cost["order_cost"] * 2
+    with experiments.scaled_config("lead_time_scale", 1.5):
+        assert config.LEAD_TIME["min_days"] == 5 and config.LEAD_TIME["max_days"] == 11
+    assert config.COST == before_cost and config.LEAD_TIME == before_lt
+
+
+def test_sensitivity_shape(mock_stats, monkeypatch):
+    stats, history = mock_stats
+    monkeypatch.setattr(config, "SENSITIVITY", {"order_cost": [0.5, 1.0], "holding_rate": [1.0]})
+    sens = experiments.sensitivity(stats, history, n_runs=10, verbose=False)
+    assert len(sens) == 3 * len(experiments.SENSITIVITY_METHODS)
+    one = sens[sens["mult"] == 1.0]
+    # 배수 1.0 은 항목과 관계없이 같은 결과여야 한다
+    assert one.groupby("method")["total_cost"].nunique().max() == 1
