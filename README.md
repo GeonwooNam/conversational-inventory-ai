@@ -31,16 +31,16 @@ M5 데이터 → 전처리 → ABC-XYZ 분류 → 품목별 정책 표 → 몬�
 
 코드는 두 명이 나눠 맡는다. 논문은 다른 팀원 세 명이 쓴다.
 
-덩어리 1, 데이터·분류
+덩어리 1, 데이터·분류 (팀원) · 작업 가이드: [`docs/데이터_분류_작업_가이드.md`](docs/데이터_분류_작업_가이드.md)
 - `src/data_prep.py` M5 전처리
 - `src/classification.py` ABC, XYZ 분류
 - `src/policy.py` 품목별 정책 파라미터 (EOQ·안전재고·재주문점 공식은 구현돼 있음)
 
-덩어리 2, 시뮬레이션
+덩어리 2, 시뮬레이션 (건우)
 - `src/simulation.py` 몬테카를로 엔진 (규칙은 파일 상단 설명 참고)
 - `src/whatif.py` what-if 비교
 
-통합·실험 (건우, + 위 두 덩어리 중 남는 쪽)
+통합·실험 (건우)
 - `config.py` 모든 가정값
 - `src/schema.py` 두 사람이 주고받는 표 형식
 - `src/experiments.py` 논문 5장 실험
@@ -68,6 +68,7 @@ M5 데이터 → 전처리 → ABC-XYZ 분류 → 품목별 정책 표 → 몬�
 - `explore/check_xyz.py`: M5 부서·집계 단위별 ABC-XYZ 분포 사전 확인 (결과는 `explore/xyz_check.md`)
 - `tests/test_schema.py`: 통과
 - `tests/test_simulation.py`: 엔진 검증용. 엔진이 구현되면 skip이 풀린다.
+- `tests/test_data_prep.py`: 전처리·분류 검증용(남은 품목 522개, ABC-XYZ 9칸 표 등 미리 계산한 값과 비교). M5 원본이 있고 함수가 구현되면 skip이 풀린다.
 
 ## 해야 할 것
 

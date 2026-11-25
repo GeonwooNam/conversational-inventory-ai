@@ -56,7 +56,7 @@ def to_item_daily(sales: pd.DataFrame, calendar: pd.DataFrame) -> pd.DataFrame:
 def attach_prices(daily: pd.DataFrame, prices: pd.DataFrame) -> pd.DataFrame:
     """
     처리 순서 4~5.
-    출력 컬럼: item_id, date, wm_yr_wk, qty, price, revenue
+    출력 컬럼: item_id, d, date, wm_yr_wk, qty, price, revenue  (d 는 demand_history 에서 날짜순 정렬에 씀)
     제외한 품목 수를 출력해 둔다 (논문 4.2에 적음).
     """
     # TODO
@@ -88,7 +88,7 @@ def demand_history(daily: pd.DataFrame) -> pd.DataFrame:
 
 def weekly_sales(daily: pd.DataFrame) -> pd.DataFrame:
     """
-    XYZ용: 품목 × 주차(wm_yr_wk) 판매량 합.
+    XYZ용: 품목 × 주차(wm_yr_wk) 판매량 합. 넓은 형식(index = item_id, 열 = wm_yr_wk).
     config.CLASSIFICATION['complete_weeks_only'] 이면 7일이 다 차지 않은 주(첫 주 6일, 마지막 주 2일)는 뺀다 → 51주.
     """
     # TODO
