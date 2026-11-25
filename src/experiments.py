@@ -2,16 +2,19 @@
 [통합·실험] 논문 5장에 들어갈 실험.
 
   5.1 분류 결과            → classification_summary()
-  5.2 제안 vs 비교 기준들   → run_methods() + compare_with_baseline()
+  5.2 방식 4개 비교         → run_methods() + compare_with_baseline()
   5.3 민감도 분석           → sensitivity()
   표·그림 저장              → plot_comparison(), plot_sensitivity()
 
-비교하는 방식 (METHODS)
+비교하는 방식 (코드 안 이름 → 표·그림에 보이는 이름)
   baseline        기준 EOQ: 모든 품목 단일 EOQ, 안전재고 0 (원 논문의 EOQ 모듈)
-  uniform_ss      균일 안전재고: 모든 품목 EOQ + 재주문점 + 같은 서비스 수준(config.UNIFORM_SS) 안전재고
-  proposed        제안: ABC-XYZ 그룹별 정책 (config.GROUP_POLICY)
-  variant_low_eoq 비교안: 제안에서 BZ·CY·CZ 만 EOQ (config.GROUP_POLICY_VARIANTS, 최종안 아님)
+  uniform_ss      동일 서비스 수준 안전재고 정책 (동일 SL): 모든 품목 EOQ + 재주문점 + 안전재고,
+                  서비스 수준 config.UNIFORM_SS 로 모두 같음 (원 논문 식 5·6). 안전재고 양이 아니라 서비스 수준(z)이 같다.
+  proposed        차등 서비스 수준 정책(ABC-XYZ): 그룹별 정책·서비스 수준 (config.GROUP_POLICY)
+  variant_low_eoq 비교안: ABC-XYZ 에서 BZ·CY·CZ 만 EOQ (config.GROUP_POLICY_VARIANTS, 최종안 아님)
+서비스 수준 = 재고가 바닥나지 않을 확률. 95%면 주문한 물건이 들어오기 전까지 품절이 나지 않을 확률을 95%로 맞춘다.
 모든 방식은 같은 seed 로 돌려 품목마다 같은 수요·리드타임을 겪는다 (공통 난수).
+csv·그림에는 코드 안 이름 대신 METHOD_SHORT(method 열)와 METHODS(method_name 열)를 쓴다.
 """
 
 from contextlib import contextmanager
@@ -23,11 +26,23 @@ import pandas as pd
 import config
 from src import policy, simulation
 
-METHODS = {
+METHODS = {   # 전체 이름 (csv 의 method_name 열)
     "baseline": "기준 EOQ",
-    "uniform_ss": "균일 안전재고",
-    "proposed": "제안 (ABC-XYZ)",
+    "uniform_ss": "동일 서비스 수준 안전재고 정책",
+    "proposed": "차등 서비스 수준 정책(ABC-XYZ)",
     "variant_low_eoq": "비교안 (BZ·CY·CZ도 EOQ)",
+}
+METHOD_SHORT = {   # 줄인 이름 (csv 의 method 열, 그림 범례)
+    "baseline": "기준 EOQ",
+    "uniform_ss": "동일 SL",
+    "proposed": "ABC-XYZ",
+    "variant_low_eoq": "비교안",
+}
+RESULT_FILES = {   # 품목별 결과 csv 파일 이름
+    "baseline": "result_baseline_eoq.csv",
+    "uniform_ss": "result_same_sl.csv",
+    "proposed": "result_abc_xyz.csv",
+    "variant_low_eoq": "result_variant.csv",
 }
 SENSITIVITY_METHODS = ["baseline", "uniform_ss", "proposed"]
 
@@ -107,7 +122,7 @@ def compare_with_baseline(results: dict, base: str = "baseline") -> pd.DataFrame
     for scope, groups in scopes.items():
         base_cost = results[base].loc[results[base]["group"].isin(groups), "total_cost"].sum()
         for m, r in results.items():
-            row = {"scope": scope, "method": m, "method_name": METHODS.get(m, m)}
+            row = {"scope": scope, "method": METHOD_SHORT.get(m, m), "method_name": METHODS.get(m, m)}
             row.update(_summarize(r, r["group"].isin(groups)))
             row["diff_vs_base"] = row["total_cost"] - base_cost
             row["diff_pct"] = row["diff_vs_base"] / base_cost if base_cost else 0.0
@@ -160,7 +175,7 @@ def sensitivity(item_stats: pd.DataFrame, demand_history: pd.DataFrame,
             res = cache[key]
             base_cost = res["baseline"]["total_cost"].sum()
             for m, r in res.items():
-                row = {"param": param, "mult": mult, "method": m, "method_name": METHODS.get(m, m)}
+                row = {"param": param, "mult": mult, "method": METHOD_SHORT.get(m, m), "method_name": METHODS.get(m, m)}
                 row.update(_summarize(r, r["group"].notna()))
                 row["diff_vs_base"] = row["total_cost"] - base_cost
                 row["diff_pct"] = row["diff_vs_base"] / base_cost
@@ -171,7 +186,10 @@ def sensitivity(item_stats: pd.DataFrame, demand_history: pd.DataFrame,
 # ---------------------------------------------------------------
 # 그림
 # ---------------------------------------------------------------
-COLORS = {"uniform_ss": "#f47230", "proposed": "#257de0", "variant_low_eoq": "#00b894"}
+# 그림 색·범례는 csv 의 method 열(줄인 이름) 기준
+COLORS = {"동일 SL": "#f47230", "ABC-XYZ": "#257de0", "비교안": "#00b894"}
+LEGEND = {"동일 SL": "동일 SL (동일 서비스 수준 안전재고 정책)", "ABC-XYZ": "ABC-XYZ (차등 서비스 수준 정책)",
+          "비교안": "비교안 (BZ·CY·CZ도 EOQ)"}
 PARAM_NAMES = {"order_cost": "주문비", "holding_rate": "보관비율",
                "lead_time_scale": "리드타임", "lost_sale_cost_rate": "품절비"}
 
@@ -197,15 +215,15 @@ def plot_comparison(comparison: pd.DataFrame, path) -> None:
     plt = _setup_matplotlib()
     scopes = list(BLOCKS) + ["전체"]
     methods = [m for m in COLORS if m in set(comparison["method"])]
-    fig, ax = plt.subplots(figsize=(8, 4.6))
+    fig, ax = plt.subplots(figsize=(9.5, 5))
     width = 0.8 / len(methods)
     for i, m in enumerate(methods):
         d = comparison[comparison["method"] == m].set_index("scope").loc[scopes, "diff_vs_base"]
         xs = [j + (i - (len(methods) - 1) / 2) * width for j in range(len(scopes))]
-        ax.bar(xs, d.values, width=width - 0.03, color=COLORS[m], label=METHODS[m], zorder=2)
+        ax.bar(xs, d.values, width=width - 0.03, color=COLORS[m], label=LEGEND[m], zorder=2)
         for x, v in zip(xs, d.values):
             ax.annotate(f"{v:+,.0f}", (x, v), xytext=(0, 3 if v >= 0 else -3), textcoords="offset points",
-                        ha="center", va="bottom" if v >= 0 else "top", fontsize=8, color="#333333")
+                        ha="center", va="bottom" if v >= 0 else "top", fontsize=7.5, color="#333333")
     ax.axhline(0, color="#555555", linewidth=1, zorder=3)
     ax.set_xticks(range(len(scopes)), scopes)
     ax.set_ylabel("기준 EOQ 대비 연간 총비용 차이")
@@ -213,7 +231,7 @@ def plot_comparison(comparison: pd.DataFrame, path) -> None:
     ax.set_title("묶음별 총비용 차이 (음수 = 기준보다 절감)", loc="left", fontsize=11)
     lo, hi = ax.get_ylim()
     ax.set_ylim(lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.05)   # 막대 끝 값 표시 공간
-    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=len(methods))
+    ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2, fontsize=9)
     fig.tight_layout()
     fig.savefig(path, dpi=200)
     plt.close(fig)
@@ -230,14 +248,15 @@ def plot_sensitivity(sens: pd.DataFrame, path) -> None:
         for m in methods:
             dm = d[d["method"] == m].sort_values("mult")
             ax.plot(dm["mult"], dm["diff_pct"] * 100, color=COLORS[m], linewidth=2, marker="o", markersize=5,
-                    label=METHODS[m])
+                    label=LEGEND[m])
         ax.axhline(0, color="#555555", linewidth=1)
         ax.set_xticks(sorted(d["mult"].unique()))
         ax.set_xlabel(f"{PARAM_NAMES.get(param, param)} 배수")
         ax.grid(axis="y", color="#e5e5e5")
     axes[0].set_ylabel("기준 EOQ 대비 총비용 차이 (%)")
-    axes[0].legend(frameon=False, fontsize=8, loc="lower left")
+    handles, labels = axes[0].get_legend_handles_labels()
     fig.suptitle("민감도 분석 (음수 = 기준보다 절감)", x=0.01, ha="left", fontsize=11)
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.1, 1, 1))
+    fig.legend(handles, labels, frameon=False, loc="lower center", ncol=len(methods), fontsize=9)
     fig.savefig(path, dpi=200)
     plt.close(fig)

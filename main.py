@@ -53,11 +53,11 @@ def run_full():
     # 5.1 분류 결과
     experiments.classification_summary(stats).to_csv(RESULTS / "5_1_classification.csv")
 
-    # 5.2 기준 EOQ · 균일 안전재고 · 제안 · 비교안 (같은 seed → 같은 수요·리드타임, 공통 난수)
+    # 5.2 기준 EOQ · 동일 SL · ABC-XYZ · 비교안 (같은 seed → 같은 수요·리드타임, 공통 난수)
     results = experiments.run_methods(stats, history)
     for name, result in results.items():
         schema.validate_result_table(result)
-        result.to_csv(RESULTS / f"result_{name}.csv", index=False)
+        result.to_csv(RESULTS / experiments.RESULT_FILES[name], index=False)
     comparison = experiments.compare_with_baseline(results)
     comparison.to_csv(RESULTS / "5_2_comparison.csv", index=False)
     experiments.plot_comparison(comparison, RESULTS / "5_2_comparison.png")

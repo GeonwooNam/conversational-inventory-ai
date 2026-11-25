@@ -132,7 +132,8 @@ def build_baseline_table(policy_table: pd.DataFrame) -> pd.DataFrame:
 
 def build_uniform_ss_table(policy_table: pd.DataFrame) -> pd.DataFrame:
     """
-    두 번째 비교 기준: 모든 품목에 같은 서비스 수준(config.UNIFORM_SS)으로 안전재고를 둔 단일 정책.
+    두 번째 비교 기준, 동일 서비스 수준 안전재고 정책(동일 SL): 모든 품목에 같은 서비스 수준(config.UNIFORM_SS)으로
+    안전재고를 둔 단일 정책. 안전재고 양이 아니라 서비스 수준(z)이 같다.
     EOQ + 재주문점 + 안전재고, SS = z(서비스 수준) * 일 수요 표준편차 * sqrt(평균 리드타임).
     "절감이 그룹별 차등 덕분인지, 그냥 안전재고를 넣어서인지"를 가르기 위한 기준이다.
     """

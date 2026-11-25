@@ -30,10 +30,11 @@ def test_compare_with_baseline(mock_stats):
     stats, history = mock_stats
     results = experiments.run_methods(stats, history, n_runs=20)
     assert set(results) == set(experiments.METHODS)
+    assert set(experiments.compare_with_baseline(results)["method"]) == set(experiments.METHOD_SHORT.values())
     comp = experiments.compare_with_baseline(results)
-    base = comp[comp["method"] == "baseline"]
+    base = comp[comp["method"] == experiments.METHOD_SHORT["baseline"]]
     assert (base["diff_vs_base"].abs() < 1e-9).all()
-    total = comp[(comp["scope"] == "전체") & (comp["method"] == "proposed")].iloc[0]
+    total = comp[(comp["scope"] == "전체") & (comp["method"] == experiments.METHOD_SHORT["proposed"])].iloc[0]
     assert total["total_cost"] == pytest.approx(results["proposed"]["total_cost"].sum())
     assert total["n_items"] == len(stats)
 
