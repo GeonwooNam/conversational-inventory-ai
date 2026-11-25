@@ -34,7 +34,6 @@ M5 데이터 → 전처리 → ABC-XYZ 분류 → 품목별 정책 표 → 몬�
 덩어리 1, 데이터·분류 (은지님) · 작업 가이드: [`docs/데이터_분류_작업_가이드.md`](docs/데이터_분류_작업_가이드.md)
 - `src/data_prep.py` M5 전처리
 - `src/classification.py` ABC, XYZ 분류
-- `src/policy.py` 품목별 정책 파라미터 (EOQ·안전재고·재주문점 공식은 구현돼 있음)
 
 덩어리 2, 시뮬레이션 (건우)
 - `src/simulation.py` 몬테카를로 엔진 (규칙은 파일 상단 설명 참고)
@@ -42,6 +41,7 @@ M5 데이터 → 전처리 → ABC-XYZ 분류 → 품목별 정책 표 → 몬�
 
 통합·실험 (건우)
 - `config.py` 모든 가정값
+- `src/policy.py` 그룹별 정책 규칙과 품목별 파라미터 (EOQ, 안전재고, 재주문점, 정기 검토 주기)
 - `src/schema.py` 두 사람이 주고받는 표 형식
 - `src/experiments.py` 논문 5장 실험
 - `main.py` 전체 실행
@@ -63,11 +63,12 @@ M5 데이터 → 전처리 → ABC-XYZ 분류 → 품목별 정책 표 → 몬�
 
 - `config.py`: 가정값 전부 (현재 값은 팀 합의 전 임시값)
 - `src/schema.py`: 정책 표·결과 표·수요 기록(품목별 365일 판매 배열) 형식과 검사 함수
-- `src/policy.py`: EOQ, 안전재고, 재주문점 공식, 품목 한 줄 만들기, 단일 EOQ 기준 모델
+- `src/policy.py`: EOQ, 안전재고, 재주문점 공식, 품목 한 줄 만들기, 단일 EOQ 기준 모델. 정기 검토 주기는 품목별 EOQ 주기를 주 단위로 반올림, ON_DEMAND는 창고가 비면 EOQ만큼 주문
 - `src/mock.py`: 가짜 정책 표와 가짜 수요 기록(판매 0인 날 포함). 시뮬레이션 담당이 데이터 없이 먼저 작업할 때 사용
 - `explore/check_xyz.py`: M5 부서·집계 단위별 ABC-XYZ 분포 사전 확인 (결과는 `explore/xyz_check.md`)
 - `tests/test_schema.py`: 통과
-- `tests/test_simulation.py`: 엔진 검증용. 엔진이 구현되면 skip이 풀린다.
+- `src/simulation.py`: 몬테카를로 엔진 (1,000회를 numpy로 한꺼번에, 품목마다 같은 난수로 제안·기준 비교)
+- `tests/test_simulation.py`: 엔진 검증 (결정론 EOQ가 공식 총비용과 10% 안, 품절 0, 충족률 범위). 통과
 - `tests/test_data_prep.py`: 전처리·분류 검증용(남은 품목 522개, ABC-XYZ 9칸 표 등 미리 계산한 값과 비교). M5 원본이 있고 함수가 구현되면 skip이 풀린다.
 
 ## 해야 할 것

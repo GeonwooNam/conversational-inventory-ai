@@ -1,8 +1,11 @@
 """
-[데이터·분류 담당] 품목별 정책 파라미터 계산.
+[통합 담당] 품목별 정책 파라미터 계산.
 
-교과서 공식(EOQ, 안전재고, 재주문점)은 구현해 두었다.
-build_policy_table() 의 실제 데이터 연결은 TODO.
+교과서 공식(EOQ, 안전재고, 재주문점)과 그룹별 정책 규칙.
+  - EOQ 계열(EOQ, EOQ_SS, EOQ_ROP, ROP_HIGH): 주문량 = EOQ, 재주문점 = 리드타임 기대수요 + 안전재고
+  - PERIODIC: 검토 주기 = 품목별 EOQ 주기를 주 단위로 반올림(config.REVIEW_PERIOD),
+              목표 재고 = (검토 주기 + 리드타임) 기대수요 + 안전재고
+  - ON_DEMAND: 창고가 비고 오는 주문이 없을 때만 EOQ 만큼 주문 (안전재고 없음)
 """
 
 import math
@@ -34,10 +37,21 @@ def reorder_point(demand_mean: float, lead_time_days: float, ss: float) -> float
     return demand_mean * lead_time_days + ss
 
 
-def build_policy_row(item_id, abc, xyz, unit_price, demand_mean, demand_std) -> dict:
-    """품목 하나의 정책 표 한 줄을 만든다. (mock과 실제 데이터가 같은 함수를 쓴다)"""
+def review_period(q: float, demand_mean: float) -> float:
+    """정기 검토 주기(일) = EOQ 주기(Q / 일평균 수요)를 round_to_days 단위로 반올림, 최소 min_days."""
+    step = config.REVIEW_PERIOD["round_to_days"]
+    cycle = q / demand_mean if demand_mean > 0 else 0.0
+    return float(max(config.REVIEW_PERIOD["min_days"], round(cycle / step) * step))
+
+
+def build_policy_row(item_id, abc, xyz, unit_price, demand_mean, demand_std,
+                     group_policy: dict | None = None) -> dict:
+    """
+    품목 하나의 정책 표 한 줄을 만든다. (mock과 실제 데이터가 같은 함수를 쓴다)
+    group_policy: 그룹 → 정책 배정. 없으면 config.GROUP_POLICY (비교 실험에서 config.GROUP_POLICY_VARIANTS 를 넘긴다)
+    """
     group = abc + xyz
-    policy = config.GROUP_POLICY[group]
+    policy = (group_policy or config.GROUP_POLICY)[group]
     days = config.COST["days_per_year"]
     annual_demand = demand_mean * days
     holding = unit_price * config.COST["holding_rate"]
@@ -52,7 +66,7 @@ def build_policy_row(item_id, abc, xyz, unit_price, demand_mean, demand_std) -> 
     rop = 0.0
 
     if policy == "PERIODIC":
-        review = float(config.REVIEW_PERIOD_DAYS)
+        review = review_period(q, demand_mean)
         # 정기 검토는 (검토주기 + 리드타임) 동안의 변동을 덮어야 한다
         ss = mult * safety_stock(demand_std, review + lt_mean, z)
         order_up_to = demand_mean * (review + lt_mean) + ss
@@ -60,9 +74,9 @@ def build_policy_row(item_id, abc, xyz, unit_price, demand_mean, demand_std) -> 
         ss = mult * safety_stock(demand_std, lt_mean, z)
         rop = reorder_point(demand_mean, lt_mean, ss)
 
-    # TODO(팀 합의): ON_DEMAND 정책의 구체적 규칙 (현재: 재고 0이면 기대 리드타임 수요만큼 주문)
+    # ON_DEMAND: 재주문점 없이 창고가 비면 EOQ 만큼 주문 (주문 시점 판단은 simulation.py)
+    # 리드타임 기대수요만큼만 주문하면 주문량이 1~2개라 거의 늘 품절이었다.
     if policy == "ON_DEMAND":
-        q = demand_mean * lt_mean
         rop = 0.0
 
     return {
@@ -83,7 +97,7 @@ def build_policy_row(item_id, abc, xyz, unit_price, demand_mean, demand_std) -> 
     }
 
 
-def build_policy_table(item_stats: pd.DataFrame) -> pd.DataFrame:
+def build_policy_table(item_stats: pd.DataFrame, group_policy: dict | None = None) -> pd.DataFrame:
     """
     분류가 끝난 품목 통계표 → 정책 표.
 
@@ -91,7 +105,7 @@ def build_policy_table(item_stats: pd.DataFrame) -> pd.DataFrame:
     출력: schema.POLICY_TABLE_COLUMNS 형식
     """
     rows = [
-        build_policy_row(r.item_id, r.abc, r.xyz, r.unit_price, r.demand_mean, r.demand_std)
+        build_policy_row(r.item_id, r.abc, r.xyz, r.unit_price, r.demand_mean, r.demand_std, group_policy)
         for r in item_stats.itertuples()
     ]
     return pd.DataFrame(rows)

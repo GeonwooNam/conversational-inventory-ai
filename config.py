@@ -55,8 +55,10 @@ LEAD_TIME = {
 # 그룹별 목표 서비스 수준 (안전재고의 z값을 결정)
 SERVICE_LEVEL = {"A": 0.99, "B": 0.95, "C": 0.90}
 
-# 정기 검토 정책의 검토 주기 (일)
-REVIEW_PERIOD_DAYS = 7
+# 정기 검토 정책의 검토 주기
+# 품목별 EOQ 주기(EOQ / 일평균 수요)를 round_to_days 단위로 반올림하고, min_days 보다 짧게 하지 않는다.
+# 7일 고정으로 하면 수요가 적은 품목(EOQ 주기 수백 일)도 매주 주문해 주문비가 크게 늘어난다.
+REVIEW_PERIOD = {"round_to_days": 7, "min_days": 7}
 
 # ---------------------------------------------------------------
 # 그룹별 정책 (아이디어 문서 기준)
@@ -72,6 +74,13 @@ GROUP_POLICY = {
     "CX": "EOQ",
     "CY": "PERIODIC",
     "CZ": "ON_DEMAND",  # 필요할 때만 주문
+}
+
+# 비교 실험용 정책 배정 (최종 정책이 아님, 논문·보고서의 비교 자료)
+#   low_groups_eoq: 수요가 적고 불규칙한 BZ·CY·CZ 도 기준과 같은 EOQ 를 쓰는 경우.
+#                   단순 정책(정기 검토, 필요 시 주문)을 쓰는 대가가 얼마인지 본다.
+GROUP_POLICY_VARIANTS = {
+    "low_groups_eoq": {**GROUP_POLICY, "BZ": "EOQ", "CY": "EOQ", "CZ": "EOQ"},
 }
 
 # 안전재고 배수: AX는 낮게, AZ는 높게 등 정책별 조정값
