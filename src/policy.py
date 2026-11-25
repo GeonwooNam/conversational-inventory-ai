@@ -128,3 +128,18 @@ def build_baseline_table(policy_table: pd.DataFrame) -> pd.DataFrame:
         eoq(d, config.COST["order_cost"], h) for d, h in zip(base["annual_demand"], holding)
     ]
     return base
+
+
+def build_uniform_ss_table(policy_table: pd.DataFrame) -> pd.DataFrame:
+    """
+    두 번째 비교 기준: 모든 품목에 같은 서비스 수준(config.UNIFORM_SS)으로 안전재고를 둔 단일 정책.
+    EOQ + 재주문점 + 안전재고, SS = z(서비스 수준) * 일 수요 표준편차 * sqrt(평균 리드타임).
+    "절감이 그룹별 차등 덕분인지, 그냥 안전재고를 넣어서인지"를 가르기 위한 기준이다.
+    """
+    base = build_baseline_table(policy_table)
+    lt_mean = (config.LEAD_TIME["min_days"] + config.LEAD_TIME["max_days"]) / 2
+    z = z_value(config.UNIFORM_SS["service_level"])
+    base["policy"] = "EOQ_ROP"
+    base["safety_stock"] = [safety_stock(sd, lt_mean, z) for sd in base["demand_std"]]
+    base["reorder_point"] = base["demand_mean"] * lt_mean + base["safety_stock"]
+    return base

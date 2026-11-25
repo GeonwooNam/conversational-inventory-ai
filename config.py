@@ -76,6 +76,10 @@ GROUP_POLICY = {
     "CZ": "ON_DEMAND",  # 필요할 때만 주문
 }
 
+# 두 번째 비교 기준: 모든 품목에 같은 서비스 수준으로 안전재고 (policy.build_uniform_ss_table)
+# 제안 방식의 그룹별 서비스 수준(A 0.99, B 0.95, C 0.90)의 가운데 값
+UNIFORM_SS = {"service_level": 0.95}
+
 # 비교 실험용 정책 배정 (최종 정책이 아님, 논문·보고서의 비교 자료)
 #   low_groups_eoq: 수요가 적고 불규칙한 BZ·CY·CZ 도 기준과 같은 EOQ 를 쓰는 경우.
 #                   단순 정책(정기 검토, 필요 시 주문)을 쓰는 대가가 얼마인지 본다.
