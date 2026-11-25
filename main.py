@@ -14,15 +14,17 @@ RESULTS = Path("results")
 
 
 def run_mock():
-    from src.mock import make_mock_policy_table
+    from src.mock import make_mock_policy_table, make_mock_demand_history
 
     table = make_mock_policy_table()
+    history = make_mock_demand_history(table)
+    schema.validate_demand_history(history, table)
     schema.validate_policy_table(table)
     table.to_csv(RESULTS / "mock_policy_table.csv", index=False)
     print(f"가짜 정책 표 {len(table)}개 품목 저장 → results/mock_policy_table.csv")
 
     try:
-        result = simulation.simulate_table(table)
+        result = simulation.simulate_table(table, history)
     except NotImplementedError:
         print("시뮬레이션 엔진 미구현 (src/simulation.py)")
         return
@@ -38,21 +40,24 @@ def run_full():
     daily = data_prep.to_item_daily(sales, calendar)
     daily = data_prep.attach_prices(daily, prices)
     stats = data_prep.item_stats(daily)
+    history = data_prep.demand_history(daily)
 
     stats["abc"] = classification.abc_classify(stats).values
-    stats["xyz"] = stats["item_id"].map(classification.xyz_classify(daily))
+    stats["xyz"] = stats["item_id"].map(classification.xyz_classify(data_prep.weekly_sales(daily)))
 
     proposed_table = policy.build_policy_table(stats)
     baseline_table = policy.build_baseline_table(proposed_table)
     schema.validate_policy_table(proposed_table)
     proposed_table.to_csv(RESULTS / "policy_table.csv", index=False)
 
-    proposed = simulation.simulate_table(proposed_table)
-    baseline = simulation.simulate_table(baseline_table)
+    schema.validate_demand_history(history, proposed_table)
+    # 같은 seed → 두 방식이 같은 수요·리드타임을 겪는다 (공통 난수)
+    proposed = simulation.simulate_table(proposed_table, history)
+    baseline = simulation.simulate_table(baseline_table, history)
 
     experiments.classification_summary(proposed_table).to_csv(RESULTS / "5_1_classification.csv")
     experiments.compare_with_baseline(proposed, baseline).to_csv(RESULTS / "5_2_comparison.csv")
-    experiments.sensitivity(stats).to_csv(RESULTS / "5_3_sensitivity.csv")
+    experiments.sensitivity(stats, history).to_csv(RESULTS / "5_3_sensitivity.csv")
     print("완료 → results/")
 
 

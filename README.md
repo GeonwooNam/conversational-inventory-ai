@@ -53,7 +53,7 @@ M5 데이터 → 전처리 → ABC-XYZ 분류 → 품목별 정책 표 → 몬�
 1. 숫자(비용, 리드타임, 서비스 수준, 분류 기준, 반복 횟수 등)는 코드에 직접 쓰지 않고 전부 `config.py`에서 가져온다. 새 가정값이 필요하면 `config.py`에 추가하자고 말한다.
 2. `src/schema.py`의 표 형식(정책 표, 결과 표)은 두 사람 사이의 약속이다. 컬럼을 추가·삭제·이름변경할 땐 둘이 같이 확인한다.
 3. 함수 이름과 인자, 반환 형식은 이미 만들어진 틀(docstring)을 따른다. 바꿔야 하면 이유를 먼저 말한다.
-4. 시뮬레이션은 `config.SIMULATION`의 규칙을 따른다. 하루 단위, 재주문 판단은 재고 포지션(창고 재고 + 오고 있는 물량) 기준, 품절은 판매 손실.
+4. 시뮬레이션은 `config.SIMULATION`의 규칙을 따른다. 하루 단위, 재주문 판단은 재고 포지션(창고 재고 + 오고 있는 물량) 기준, 품절은 판매 손실. 일 수요는 정규분포가 아니라 그 품목의 실제 365일 판매 기록에서 하루치를 무작위로 뽑는다(부트스트랩). 판매 0인 날이 많아서 정규분포를 쓰면 수요가 부풀려지기 때문이다. 정책 계산(안전재고·재주문점)은 평균·표준편차 공식을 그대로 쓴다.
 5. 작업이 끝나면 `pytest`와 `python main.py --mock`이 통과하는지 확인한다.
 6. 결과가 이상해 보이면(품절률 0이나 100%, 비용이 음수, 기준 모델과 차이가 비현실적으로 큼 등) 그냥 넘기지 말고 공유한다. 에러 없이 틀린 결과가 제일 위험하다.
 7. 새 라이브러리는 꼭 필요할 때만 추가하고 `requirements.txt`에 적는다. 기본은 numpy, pandas, scipy, matplotlib.
@@ -62,22 +62,24 @@ M5 데이터 → 전처리 → ABC-XYZ 분류 → 품목별 정책 표 → 몬�
 ## 이미 되어 있는 것
 
 - `config.py`: 가정값 전부 (현재 값은 팀 합의 전 임시값)
-- `src/schema.py`: 정책 표·결과 표 형식과 검사 함수
+- `src/schema.py`: 정책 표·결과 표·수요 기록(품목별 365일 판매 배열) 형식과 검사 함수
 - `src/policy.py`: EOQ, 안전재고, 재주문점 공식, 품목 한 줄 만들기, 단일 EOQ 기준 모델
-- `src/mock.py`: 가짜 정책 표 (시뮬레이션 담당이 데이터 없이 먼저 작업할 때 사용)
+- `src/mock.py`: 가짜 정책 표와 가짜 수요 기록(판매 0인 날 포함). 시뮬레이션 담당이 데이터 없이 먼저 작업할 때 사용
+- `explore/check_xyz.py`: M5 부서·집계 단위별 ABC-XYZ 분포 사전 확인 (결과는 `explore/xyz_check.md`)
 - `tests/test_schema.py`: 통과
 - `tests/test_simulation.py`: 엔진 검증용. 엔진이 구현되면 skip이 풀린다.
 
 ## 해야 할 것
 
 덩어리 1, 데이터·분류
-- `data_prep.py`: M5 원본(sales_train_evaluation.csv, calendar.csv, sell_prices.csv)을 읽고, config의 매장·카테고리만 골라 품목별 일별 판매로 바꾸고, 주별 가격을 붙여 매출을 계산하고, 품목별 요약(item_id, unit_price, demand_mean, demand_std, revenue_total)을 만든다. M5는 날짜가 열로 펼쳐진 넓은 형식이라 melt가 필요하다.
-- `classification.py`: 매출 누적 비중으로 ABC, 주별 판매량 변동계수로 XYZ.
+- `data_prep.py`: M5 원본을 읽고, config의 매장·부서·기간만 골라 품목별 일별 판매로 바꾸고, 주별 가격을 붙여 매출을 계산하고, 제외 조건(아래 데이터 절)을 적용한 뒤 품목별 요약(item_id, unit_price, demand_mean, demand_std, revenue_total)을 만든다. M5는 날짜가 열로 펼쳐진 넓은 형식이라 melt가 필요하다. 처리 순서는 파일 상단 설명 참고.
+- `data_prep.py`의 `demand_history()`: 품목별 365일 일별 판매 기록(시뮬레이션 부트스트랩용). 형식은 `schema.validate_demand_history`.
+- `data_prep.py`의 `weekly_sales()`: XYZ용 주별 판매량. 덜 찬 첫 주(6일)·마지막 주(2일)를 빼고 온전한 51주만 쓴다.
+- `classification.py`: 매출 누적 비중으로 ABC, 주별 판매량 변동계수(모집단 표준편차)로 XYZ.
 - `policy.py`의 `build_policy_table()`은 이미 동작한다. 분류 결과만 넘기면 된다.
-- 같이 정할 것: 가격이 없는 주, 판매량이 전부 0인 품목 처리.
 
 덩어리 2, 시뮬레이션
-- `simulation.py`: 파일 상단 설명의 하루 처리 순서와 정책별 주문 규칙대로 구현한다. 리드타임이 랜덤이라 주문이 여러 건 동시에 걸려 있을 수 있으니 도착 예정 목록으로 관리한다.
+- `simulation.py`: 파일 상단 설명의 하루 처리 순서와 정책별 주문 규칙대로 구현한다. 수요는 수요 기록에서 부트스트랩으로 뽑는다(가짜 데이터는 `mock.make_mock_demand_history`). 제안 방식과 기준 모델은 같은 seed로 돌려 같은 수요·리드타임을 겪게 한다. 리드타임이 랜덤이라 주문이 여러 건 동시에 걸려 있을 수 있으니 도착 예정 목록으로 관리한다.
 - 1차 완료 기준: `pytest tests/test_simulation.py` 통과. 특히 수요·리드타임 고정 + 안전재고 0인 EOQ에서 주문비+보관비가 EOQ 공식 총비용과 10% 안에서 맞아야 한다.
 - `whatif.py`: 조건을 바꿔 다시 돌리고 기본 조건과 그룹별로 나란히 비교. 시간이 남으면 Streamlit 화면.
 
@@ -93,9 +95,18 @@ python main.py          # 실제 데이터 (data/raw/ 에 M5 필요)
 pytest
 ```
 
-## 데이터
+## 데이터: M5
 
-Kaggle "M5 Forecasting - Accuracy"에서 `sales_train_evaluation.csv`, `calendar.csv`, `sell_prices.csv`를 받아 `data/raw/`에 넣는다.
+M5는 월마트가 2020년 수요예측 대회(Makridakis Competition 5회차)에 공개한 실제 판매 데이터다. 미국 3개 주 매장 10곳, 품목 3,049개, 2011-01-29 ~ 2016-05-22 (1,941일)의 일별 판매량이 있다.
+
+- 받는 곳: Kaggle "M5 Forecasting - Accuracy" (kaggle.com/c/m5-forecasting-accuracy) → Data 탭. 로그인 후 대회 규칙 동의 필요.
+- 쓰는 파일: `sales_train_evaluation.csv`(매장×품목 한 줄, 날짜가 d_1~d_1941 열로 펼쳐진 형식), `calendar.csv`(d_n → 날짜·주차 wm_yr_wk), `sell_prices.csv`(매장×품목×주차별 가격, 판매 전 주는 줄 없음)
+- 세 파일을 `data/raw/`에 둔다. 용량이 커서 깃에 올리지 않는다.
+- 이번 범위: 매장 CA_1, 부서 HOUSEHOLD_1(생활용품, 유통기한 없음), 마지막 365일 d_1577~d_1941 (2015-05-24 ~ 2016-05-22). `config.DATA`에 있다.
+- 제외: 기간 중 가격 없는 주가 있는 품목(중간 출시), 1년 판매량 0인 품목, 마지막 28일 판매가 전부 0인 품목(단종 추정). 사전 확인 결과 HOUSEHOLD_1 532개 → 약 522개.
+- 품목별로 뽑는 값: 단가(주별 가격 평균), 일평균 수요와 표준편차(365일 기준), 연간 매출(ABC용), 온전한 주 51주치 주별 판매량(XYZ용), 365일 일별 판매 기록(시뮬레이션 부트스트랩용).
+- 사전 확인 결과 HOUSEHOLD_1 주별 기준으로 9개 그룹이 모두 채워짐(최소 BZ 12개). 일별 판매 0인 날이 약 46%.
+- 한계: 판매량이지 수요가 아니다(품절로 못 판 양은 기록에 없음). 주문비·보관비·리드타임은 데이터에 없어 config에서 가정한다.
 
 ## 깃
 

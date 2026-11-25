@@ -8,11 +8,11 @@
 import pandas as pd
 
 
-def run_whatif(policy_table: pd.DataFrame, demand_scale: float = 1.0,
+def run_whatif(policy_table: pd.DataFrame, demand_history: pd.DataFrame, demand_scale: float = 1.0,
                lead_time_scale: float = 1.0, service_level: dict | None = None,
                n_runs: int = 200) -> pd.DataFrame:
     """
-    바뀐 조건으로 정책 표를 다시 계산·시뮬레이션하고,
+    바뀐 조건으로 정책 표를 다시 계산·시뮬레이션하고 (demand_scale 은 수요 기록에 곱한다),
     그룹별 total_cost, fill_rate, stockout_days 를 기본 조건과 나란히 돌려준다.
     """
     # TODO

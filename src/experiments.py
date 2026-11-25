@@ -21,7 +21,7 @@ def compare_with_baseline(proposed: pd.DataFrame, baseline: pd.DataFrame) -> pd.
     raise NotImplementedError
 
 
-def sensitivity(item_stats: pd.DataFrame) -> pd.DataFrame:
+def sensitivity(item_stats: pd.DataFrame, demand_history: pd.DataFrame) -> pd.DataFrame:
     """config.SENSITIVITY 의 배수를 하나씩 적용해 제안 방식과 기준 모델을 다시 비교한다."""
     # TODO
     raise NotImplementedError

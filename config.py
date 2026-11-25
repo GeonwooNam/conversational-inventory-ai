@@ -14,10 +14,11 @@
 DATA = {
     "raw_dir": "data/raw",              # M5 원본 csv를 여기에 둔다 (깃에는 안 올라감)
     "processed_dir": "data/processed",
-    "store_id": "CA_1",                 # 임시: 매장 하나만 사용
-    "category": "FOODS",                # 임시: 카테고리 하나만 사용
-    "start_date": None,                 # None이면 전체 기간
-    "end_date": None,
+    "store_id": "CA_1",                 # 캘리포니아 1번 매장
+    "dept_id": "HOUSEHOLD_1",           # 생활용품 (유통기한 없는 품목, 약 500여 개)
+    "start_d": "d_1577",                # 2015-05-24
+    "end_d": "d_1941",                  # 2016-05-22 (마지막 365일)
+    "trailing_zero_days": 28,           # 기간 마지막 28일 판매가 전부 0이면 단종으로 보고 제외
 }
 
 # ---------------------------------------------------------------
@@ -28,8 +29,9 @@ CLASSIFICATION = {
     "abc_cutoffs": (0.80, 0.95),
     # XYZ: 변동계수(CV = 표준편차 / 평균) 기준. CV<=0.5 X, <=1.0 Y, 그 외 Z
     "xyz_cutoffs": (0.5, 1.0),
-    # 변동계수를 계산할 집계 단위 ("D" 일별, "W" 주별)
+    # 변동계수는 주별 판매량으로 계산. 덜 찬 첫 주(6일)·마지막 주(2일)는 빼고 온전한 주(51주)만 사용
     "cv_period": "W",
+    "complete_weeks_only": True,
 }
 
 # ---------------------------------------------------------------
@@ -92,7 +94,10 @@ SIMULATION = {
     "time_step": "day",                     # 하루 단위로 진행
     "reorder_basis": "inventory_position",  # 재주문 판단: 창고 재고 + 오고 있는 물량
     "stockout_rule": "lost_sales",          # 품절 수요는 판매 손실로 끝남 (나중에 채우지 않음)
-    "demand_dist": "normal_truncated",      # 일 수요 ~ N(평균, 표준편차), 0 미만은 0
+    # 일 수요: 그 품목의 실제 365일 일별 판매량에서 하루치를 무작위로 뽑는다 (부트스트랩).
+    # 판매 0인 날이 44~74%라 0에서 자른 정규분포는 0인 날을 줄이고 평균을 키운다.
+    # 정책 계산(안전재고·재주문점)은 그대로 평균·표준편차 공식을 쓴다.
+    "demand_dist": "bootstrap",
     "initial_inventory": "order_qty_plus_ss",  # 시작 재고 = 주문량 + 안전재고
     "confidence": 0.95,                     # 결과 신뢰구간
 }

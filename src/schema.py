@@ -49,6 +49,24 @@ RESULT_TABLE_COLUMNS = {
 }
 
 
+# ---------------------------------------------------------------
+# 수요 기록: 부트스트랩용. 데이터 담당 → 시뮬레이션 담당
+# index = item_id, 열 = 0..364 (기간 365일의 일별 판매량, 정수)
+# 정책 표의 item_id 와 같은 품목이 같은 순서로 들어 있어야 한다.
+# ---------------------------------------------------------------
+DEMAND_HISTORY_DAYS = 365
+
+
+def validate_demand_history(hist: pd.DataFrame, policy_table: pd.DataFrame) -> None:
+    missing = set(policy_table["item_id"]) - set(hist.index)
+    if missing:
+        raise ValueError(f"수요 기록: 정책 표에 있는데 기록이 없는 품목 {len(missing)}개")
+    if hist.shape[1] != DEMAND_HISTORY_DAYS:
+        raise ValueError(f"수요 기록: 열이 {hist.shape[1]}개 (365개여야 함)")
+    if (hist.values < 0).any() or hist.isna().any().any():
+        raise ValueError("수요 기록: 음수나 빈 값이 있음")
+
+
 def validate(df: pd.DataFrame, columns: dict, name: str = "table") -> None:
     """필요한 컬럼이 다 있는지, 빈 값이 없는지 확인한다."""
     missing = [c for c in columns if c not in df.columns]

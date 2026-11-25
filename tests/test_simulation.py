@@ -47,5 +47,6 @@ def test_deterministic_no_stockout():
 
 
 def test_fill_rate_in_range():
-    out = _run(_eoq_row())
+    history = np.random.default_rng(1).poisson(30, 365)
+    out = _run(_eoq_row(), history=history)
     assert 0.0 <= out["fill_rate"] <= 1.0

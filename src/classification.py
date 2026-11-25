@@ -18,10 +18,12 @@ def abc_classify(stats: pd.DataFrame) -> pd.Series:
     raise NotImplementedError
 
 
-def xyz_classify(daily: pd.DataFrame) -> pd.Series:
+def xyz_classify(weekly: pd.DataFrame) -> pd.Series:
     """
-    config.CLASSIFICATION['cv_period'] 단위로 판매량을 집계한 뒤 변동계수로 X/Y/Z 를 붙인다.
+    주별 판매량(data_prep.weekly_sales 결과)으로 변동계수 CV = 표준편차 / 평균 을 구해 X/Y/Z 를 붙인다.
+    일별로 하면 0인 날이 많아 거의 전부 Z가 되므로 주별로 한다. 덜 찬 주는 weekly_sales 에서 이미 빠져 있다.
+    표준편차는 모집단 표준편차(ddof=0)로 통일한다.
     출력: item_id 를 인덱스로 하는 'X'/'Y'/'Z' Series
     """
-    # TODO: 판매량이 전부 0인 품목 처리 방법 정하기
+    # TODO
     raise NotImplementedError
