@@ -66,6 +66,12 @@ def run_full():
     sens = experiments.sensitivity(stats, history)
     sens.to_csv(RESULTS / "5_3_sensitivity.csv", index=False)
     experiments.plot_sensitivity(sens, RESULTS / "5_3_sensitivity.png")
+
+    # 5.4 what-if (혁신 2): 현장 상황이 바뀌면 그룹별 비용·품절이 어떻게 달라지나
+    from src import whatif
+    wi = whatif.run_scenarios(stats, history)
+    wi.to_csv(RESULTS / "5_4_whatif.csv", index=False)
+    whatif.plot_whatif(wi, RESULTS / "5_4_whatif.png")
     print("완료 → results/")
 
 
