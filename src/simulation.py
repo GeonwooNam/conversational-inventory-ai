@@ -5,7 +5,7 @@
 출력: 결과 표 (schema.RESULT_TABLE_COLUMNS)
 
 규칙은 config.SIMULATION 을 따른다.
-  - 하루 단위로 진행
+  - 하루 단위로 진행. horizon_days 동안 돌리되 앞의 warmup_days 는 집계하지 않는다 (시작 재고 영향 제거)
   - 일 수요는 그 품목의 수요 기록(365일)에서 하루치를 무작위로 뽑는다 (부트스트랩, 복원추출)
   - 재주문 판단은 재고 포지션(창고 재고 + 오고 있는 물량) 기준
   - 리드타임이 랜덤이므로 주문이 여러 건 동시에 걸려 있을 수 있음 → 도착 예정 목록으로 관리
@@ -65,6 +65,9 @@ def _run(row, demand: np.ndarray, lead: np.ndarray, s: dict) -> dict:
     반환: 지표별 길이 n 배열 (연간 기준)
     """
     n, horizon = demand.shape
+    warmup = int(s.get("warmup_days", 0))   # 앞의 warmup 일은 돌리기만 하고 집계하지 않음 (시작 재고 영향 제거)
+    if not 0 <= warmup < horizon:
+        raise ValueError(f"warmup_days({warmup})는 0 이상, horizon_days({horizon}) 미만이어야 함")
     policy = row["policy"]
     if policy not in REORDER_POLICIES | {"PERIODIC", "ON_DEMAND"}:
         raise ValueError(f"알 수 없는 정책: {policy}")
@@ -95,8 +98,10 @@ def _run(row, demand: np.ndarray, lead: np.ndarray, s: dict) -> dict:
         sold = np.minimum(on_hand, d)
         lost = d - sold
         on_hand -= sold
-        lost_total += lost
-        stockout_days += lost > 0
+        measure = t >= warmup
+        if measure:
+            lost_total += lost
+            stockout_days += lost > 0
 
         # 3) 주문 판단 (재고 포지션 = 창고 재고 + 오고 있는 물량)
         position = on_hand + on_order
@@ -111,18 +116,21 @@ def _run(row, demand: np.ndarray, lead: np.ndarray, s: dict) -> dict:
             idx = rows[placed]
             arrivals[idx, t + lead[idx, t]] += qty[idx]
             on_order += qty
-            n_orders += placed
+            if measure:
+                n_orders += placed
 
         # 4) 기말 재고
-        inv_sum += on_hand
+        if measure:
+            inv_sum += on_hand
 
-    annual = s["days_per_year"] / horizon
+    measured = horizon - warmup
+    annual = s["days_per_year"] / measured
     price = float(row["unit_price"])
-    avg_inv = inv_sum / horizon
+    avg_inv = inv_sum / measured
     order_cost = n_orders * s["order_cost"] * annual
     holding_cost = avg_inv * price * s["holding_rate"]   # 평균 재고 × 연간 보관비율 = 연간 보관비
     stockout_cost = lost_total * price * s["lost_sale_cost_rate"] * annual
-    total_demand = demand.sum(axis=1)
+    total_demand = demand[:, warmup:].sum(axis=1)
     fill_rate = np.where(total_demand > 0, 1 - lost_total / np.where(total_demand > 0, total_demand, 1), 1.0)
     return {
         "order_cost": order_cost,
