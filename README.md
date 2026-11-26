@@ -37,21 +37,30 @@ All methods are simulated with the same random numbers per item (same demand and
 
 ## How to run
 
-Python 3.10 or later.
+All commands are run from the project folder (`inventory-abcxyz/`).
+
+### 1. Install the libraries
+
+Requires Python 3.10 or later. The libraries are numpy, pandas, scipy, matplotlib, pytest and tabulate.
 
 ```
 pip install -r requirements.txt
-python main.py --mock   # quick check on mock data (no M5 needed)
-python main.py          # full run on M5 data (about 11 minutes)
-pytest                  # tests (the data tests are skipped if M5 is not in data/raw/)
+```
+
+### 2. Run the full experiment
+
+Runs preprocessing, classification, the method comparison, the sensitivity analysis and the what-if scenarios on the M5 data (about 11 minutes). The tables and figures are saved in `results/` (see [Results](#results)).
+
+```
+python main.py
 ```
 
 ## Data: M5
 
 M5 is real daily sales data from Walmart, released for the M5 forecasting competition (2020): 10 stores in 3 US states, 3,049 items, 2011-01-29 to 2016-05-22 (1,941 days).
 
-- Download: Kaggle "M5 Forecasting - Accuracy" (kaggle.com/c/m5-forecasting-accuracy), Data tab (requires login and accepting the competition rules).
-- Put these three files in `data/raw/` (not included because of their size):
+- The submitted package already includes the three files below in `data/raw/`, so `python main.py` runs as is.
+- They are not in the GitHub repository (size and competition rules). For a fresh clone, download them from Kaggle "M5 Forecasting - Accuracy" (kaggle.com/c/m5-forecasting-accuracy), Data tab (requires login and accepting the competition rules), and put them in `data/raw/`:
   - `sales_train_evaluation.csv`: one row per store x item, one column per day (d_1 ... d_1941)
   - `calendar.csv`: day number d_n -> date and week (wm_yr_wk)
   - `sell_prices.csv`: price per store x item x week
@@ -114,6 +123,6 @@ src/
   mock.py              mock data for testing without M5
 tests/                 tests (pytest)
 explore/check_xyz.py   preliminary check of the ABC-XYZ distribution in M5 (output: explore/xyz_check.md)
-data/raw/              put the M5 files here
+data/raw/              M5 files (included in the submitted package)
 results/               output of main.py
 ```
