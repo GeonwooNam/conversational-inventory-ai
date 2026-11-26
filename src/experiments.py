@@ -1,20 +1,21 @@
 """
-[통합·실험] 논문 5장에 들어갈 실험.
+Experiments for Section 5 of the paper.
 
-  5.1 분류 결과            → classification_summary()
-  5.2 방식 4개 비교         → run_methods() + compare_with_baseline()
-  5.3 민감도 분석           → sensitivity()
-  표·그림 저장              → plot_comparison(), plot_sensitivity()
+  5.1 classification result   -> classification_summary()
+  5.2 comparison of 4 methods -> run_methods() + compare_with_baseline()
+  5.3 sensitivity analysis    -> sensitivity()
+  tables and figures          -> plot_comparison(), plot_sensitivity()
 
-비교하는 방식 (코드 안 이름 → 표·그림에 보이는 이름)
-  baseline        기준 EOQ: 모든 품목 단일 EOQ, 안전재고 0 (원 논문의 EOQ 모듈)
-  uniform_ss      동일 서비스 수준 안전재고 정책 (동일 SL): 모든 품목 EOQ + 재주문점 + 안전재고,
-                  서비스 수준 config.UNIFORM_SS 로 모두 같음 (원 논문 식 5·6). 안전재고 양이 아니라 서비스 수준(z)이 같다.
-  proposed        차등 서비스 수준 정책(ABC-XYZ): 그룹별 정책·서비스 수준 (config.GROUP_POLICY)
-  variant_low_eoq 비교안: ABC-XYZ 에서 BZ·CY·CZ 만 EOQ (config.GROUP_POLICY_VARIANTS, 최종안 아님)
-서비스 수준 = 재고가 바닥나지 않을 확률. 95%면 주문한 물건이 들어오기 전까지 품절이 나지 않을 확률을 95%로 맞춘다.
-모든 방식은 같은 seed 로 돌려 품목마다 같은 수요·리드타임을 겪는다 (공통 난수).
-csv·그림에는 코드 안 이름 대신 METHOD_SHORT(method 열)와 METHODS(method_name 열)를 쓴다.
+Methods compared (key in code -> name shown in tables and figures)
+  baseline        Baseline EOQ: one EOQ for every item, no safety stock (the EOQ module of the base paper)
+  uniform_ss      Uniform service-level safety stock policy (Uniform SL): EOQ + reorder point + safety stock for every
+                  item, all at the service level config.UNIFORM_SS (base paper eq. 5-6). The service level (z) is the
+                  same for all items, not the amount of safety stock.
+  proposed        Differentiated service-level policy (ABC-XYZ): policy and service level by group (config.GROUP_POLICY)
+  variant_low_eoq Variant: ABC-XYZ with plain EOQ for BZ, CY, CZ (config.GROUP_POLICY_VARIANTS, not the final policy)
+Service level = probability of not running out. At 95%, the chance of no stockout before an order arrives is 95%.
+All methods run with the same seed, so each item sees the same demand and lead times (common random numbers).
+csv files and figures show METHOD_SHORT (method column) and METHODS (method_name column) instead of the code keys.
 """
 
 from contextlib import contextmanager
@@ -26,29 +27,30 @@ import pandas as pd
 import config
 from src import policy, simulation
 
-METHODS = {   # 전체 이름 (csv 의 method_name 열)
-    "baseline": "기준 EOQ",
-    "uniform_ss": "동일 서비스 수준 안전재고 정책",
-    "proposed": "차등 서비스 수준 정책(ABC-XYZ)",
-    "variant_low_eoq": "비교안 (BZ·CY·CZ도 EOQ)",
+METHODS = {   # full name (method_name column of the csv)
+    "baseline": "Baseline EOQ",
+    "uniform_ss": "Uniform service-level safety stock policy",
+    "proposed": "Differentiated service-level policy (ABC-XYZ)",
+    "variant_low_eoq": "Variant (EOQ also for BZ, CY, CZ)",
 }
-METHOD_SHORT = {   # 줄인 이름 (csv 의 method 열, 그림 범례)
-    "baseline": "기준 EOQ",
-    "uniform_ss": "동일 SL",
+METHOD_SHORT = {   # short name (method column of the csv, figure legends)
+    "baseline": "Baseline EOQ",
+    "uniform_ss": "Uniform SL",
     "proposed": "ABC-XYZ",
-    "variant_low_eoq": "비교안",
+    "variant_low_eoq": "Variant",
 }
-RESULT_FILES = {   # 품목별 결과 csv 파일 이름
+RESULT_FILES = {   # csv file name of the per-item results
     "baseline": "result_baseline_eoq.csv",
-    "uniform_ss": "result_same_sl.csv",
+    "uniform_ss": "result_uniform_sl.csv",
     "proposed": "result_abc_xyz.csv",
     "variant_low_eoq": "result_variant.csv",
 }
 SENSITIVITY_METHODS = ["baseline", "uniform_ss", "proposed"]
 
-# 결과를 묶어 보는 단위 (그룹 9개 + 묶음 + 전체)
+# Units for summarizing results (9 groups + blocks + total)
+TOTAL = "Total"
 BLOCKS = {
-    "A그룹": ["AX", "AY", "AZ"],
+    "A class": ["AX", "AY", "AZ"],
     "BX·BY·CX": ["BX", "BY", "CX"],
     "BZ·CY·CZ": ["BZ", "CY", "CZ"],
 }
@@ -57,13 +59,13 @@ COST_COLS = ["total_cost", "order_cost", "holding_cost", "stockout_cost"]
 
 
 # ---------------------------------------------------------------
-# 5.1 분류 결과
+# 5.1 Classification result
 # ---------------------------------------------------------------
 def classification_summary(item_stats: pd.DataFrame) -> pd.DataFrame:
     """
-    그룹(AX~CZ)별 품목 수·품목 비중·매출 비중과 배정된 정책.
-    입력(item_stats) 컬럼: item_id, abc, xyz, revenue_total
-    (매출 비중을 정확히 내려고 정책 표 대신 품목 통계표를 받는다)
+    Number of items, item share, revenue share and assigned policy by group (AX ... CZ).
+    Input (item_stats) columns: item_id, abc, xyz, revenue_total
+    (takes the item statistics instead of the policy table to get the exact revenue share)
     """
     s = item_stats.assign(group=item_stats["abc"] + item_stats["xyz"])
     g = s.groupby("group")
@@ -80,10 +82,10 @@ def classification_summary(item_stats: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------
-# 5.2 제안 vs 비교 기준들
+# 5.2 Proposed policy vs benchmarks
 # ---------------------------------------------------------------
 def build_method_tables(item_stats: pd.DataFrame, methods=None) -> dict:
-    """방식별 정책 표. 지금 config 값으로 계산한다 (민감도 분석에서는 바뀐 config 로 다시 부른다)."""
+    """Policy table per method, computed from the current config (sensitivity analysis calls it again with changed config)."""
     proposed = policy.build_policy_table(item_stats)
     builders = {
         "baseline": lambda: policy.build_baseline_table(proposed),
@@ -97,7 +99,7 @@ def build_method_tables(item_stats: pd.DataFrame, methods=None) -> dict:
 
 def run_methods(item_stats: pd.DataFrame, demand_history: pd.DataFrame, methods=None,
                 n_runs: int | None = None) -> dict:
-    """방식별 결과 표 (schema.RESULT_TABLE_COLUMNS) 를 dict 로 돌려준다."""
+    """Return the result table (schema.RESULT_TABLE_COLUMNS) of each method as a dict."""
     tables = build_method_tables(item_stats, methods)
     return {m: simulation.simulate_table(t, demand_history, n_runs=n_runs) for m, t in tables.items()}
 
@@ -106,18 +108,19 @@ def _summarize(result: pd.DataFrame, mask) -> dict:
     r = result[mask]
     out = {c: r[c].sum() for c in COST_COLS}
     out["n_items"] = len(r)
-    out["fill_rate"] = r["fill_rate"].mean()          # 품목 평균
-    out["stockout_days"] = r["stockout_days"].mean()  # 품목당 연간 품절 발생일 평균
+    out["fill_rate"] = r["fill_rate"].mean()          # mean over items
+    out["stockout_days"] = r["stockout_days"].mean()  # mean stockout days per item per year
     return out
 
 
 def compare_with_baseline(results: dict, base: str = "baseline") -> pd.DataFrame:
     """
-    방식별 결과 표를 그룹별·묶음별·전체로 집계해 기준과 비교한다.
-    results: {방식 이름: 결과 표}  (run_methods 의 출력)
-    출력: 한 줄 = (범위, 방식). 비용은 연간 합, diff_vs_base = 총비용 차이, diff_pct = 차이 / 기준 총비용
+    Sum the result table of each method by group, block and total, and compare with the baseline.
+    results: {method key: result table}  (output of run_methods)
+    Output: one row = (scope, method). Costs are annual sums, diff_vs_base = total cost difference,
+    diff_pct = difference / baseline total cost
     """
-    scopes = {g: [g] for g in GROUPS} | BLOCKS | {"전체": GROUPS}
+    scopes = {g: [g] for g in GROUPS} | BLOCKS | {TOTAL: GROUPS}
     rows = []
     for scope, groups in scopes.items():
         base_cost = results[base].loc[results[base]["group"].isin(groups), "total_cost"].sum()
@@ -131,7 +134,7 @@ def compare_with_baseline(results: dict, base: str = "baseline") -> pd.DataFrame
 
 
 # ---------------------------------------------------------------
-# 5.3 민감도 분석
+# 5.3 Sensitivity analysis
 # ---------------------------------------------------------------
 def _round_half_up(x: float) -> int:
     return int(math.floor(x + 0.5))
@@ -139,7 +142,7 @@ def _round_half_up(x: float) -> int:
 
 @contextmanager
 def scaled_config(param: str, mult: float):
-    """config 값 하나에 배수를 곱해 두고, 블록이 끝나면 원래대로 되돌린다."""
+    """Multiply one config value inside the block and restore it afterwards."""
     saved_cost, saved_lt = copy.deepcopy(config.COST), copy.deepcopy(config.LEAD_TIME)
     try:
         if param == "lead_time_scale":
@@ -148,7 +151,7 @@ def scaled_config(param: str, mult: float):
         elif param in config.COST:
             config.COST[param] = saved_cost[param] * mult
         else:
-            raise ValueError(f"알 수 없는 민감도 항목: {param}")
+            raise ValueError(f"unknown sensitivity parameter: {param}")
         yield
     finally:
         config.COST.clear(); config.COST.update(saved_cost)
@@ -158,9 +161,11 @@ def scaled_config(param: str, mult: float):
 def sensitivity(item_stats: pd.DataFrame, demand_history: pd.DataFrame,
                 methods=None, n_runs: int | None = None, verbose: bool = True) -> pd.DataFrame:
     """
-    config.SENSITIVITY 의 배수를 하나씩 적용해 (다른 값은 기본값 그대로) 정책 표를 다시 계산하고
-    같은 seed 로 다시 돌려 기준 EOQ 와 비교한다. 배수 1.0 은 모든 항목이 같으므로 한 번만 돌린다.
-    출력: 한 줄 = (항목, 배수, 방식). diff_pct = 같은 설정의 기준 EOQ 대비 총비용 차이 비율
+    Apply each multiplier in config.SENSITIVITY one at a time (other values at their base), recompute the policy
+    tables, run again with the same seed and compare with the Baseline EOQ. Multiplier 1.0 is the same for every
+    parameter, so it runs only once.
+    Output: one row = (parameter, multiplier, method). diff_pct = total cost difference vs the Baseline EOQ under the
+    same setting
     """
     methods = methods or SENSITIVITY_METHODS
     cache, rows = {}, []
@@ -169,7 +174,7 @@ def sensitivity(item_stats: pd.DataFrame, demand_history: pd.DataFrame,
             key = "base" if mult == 1.0 else (param, mult)
             if key not in cache:
                 if verbose:
-                    print(f"[민감도] {param} × {mult}")
+                    print(f"[sensitivity] {param} x {mult}")
                 with scaled_config(param, mult):
                     cache[key] = run_methods(item_stats, demand_history, methods, n_runs)
             res = cache[key]
@@ -184,26 +189,21 @@ def sensitivity(item_stats: pd.DataFrame, demand_history: pd.DataFrame,
 
 
 # ---------------------------------------------------------------
-# 그림
+# Figures
 # ---------------------------------------------------------------
-# 그림 색·범례는 csv 의 method 열(줄인 이름) 기준
-COLORS = {"동일 SL": "#f47230", "ABC-XYZ": "#257de0", "비교안": "#00b894"}
-LEGEND = {"동일 SL": "동일 SL (동일 서비스 수준 안전재고 정책)", "ABC-XYZ": "ABC-XYZ (차등 서비스 수준 정책)",
-          "비교안": "비교안 (BZ·CY·CZ도 EOQ)"}
-PARAM_NAMES = {"order_cost": "주문비", "holding_rate": "보관비율",
-               "lead_time_scale": "리드타임", "lost_sale_cost_rate": "품절비"}
+# figure colors and legends are keyed by the method column (short name)
+COLORS = {"Uniform SL": "#f47230", "ABC-XYZ": "#257de0", "Variant": "#00b894"}
+LEGEND = {"Uniform SL": "Uniform SL (uniform service-level safety stock)",
+          "ABC-XYZ": "ABC-XYZ (differentiated service level)",
+          "Variant": "Variant (EOQ also for BZ, CY, CZ)"}
+PARAM_NAMES = {"order_cost": "Order cost", "holding_rate": "Holding rate",
+               "lead_time_scale": "Lead time", "lost_sale_cost_rate": "Lost-sale cost"}
 
 
 def _setup_matplotlib():
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    from matplotlib import font_manager
-    have = {f.name for f in font_manager.fontManager.ttflist}
-    for name in ["AppleGothic", "Apple SD Gothic Neo", "Malgun Gothic", "NanumGothic", "Nanum Gothic", "Noto Sans CJK KR"]:
-        if name in have:
-            plt.rcParams["font.family"] = name
-            break
     plt.rcParams.update({"axes.unicode_minus": False, "axes.spines.top": False, "axes.spines.right": False,
                          "axes.edgecolor": "#999999", "axes.labelcolor": "#333333",
                          "xtick.color": "#555555", "ytick.color": "#555555", "font.size": 10})
@@ -211,9 +211,9 @@ def _setup_matplotlib():
 
 
 def plot_comparison(comparison: pd.DataFrame, path) -> None:
-    """5.2 그림: 묶음별 총비용 차이 (기준 EOQ 대비). 막대 끝에 값 표시."""
+    """5.2 figure: total cost difference by block (vs Baseline EOQ), with values at the bar ends."""
     plt = _setup_matplotlib()
-    scopes = list(BLOCKS) + ["전체"]
+    scopes = list(BLOCKS) + [TOTAL]
     methods = [m for m in COLORS if m in set(comparison["method"])]
     fig, ax = plt.subplots(figsize=(9.5, 5))
     width = 0.8 / len(methods)
@@ -226,11 +226,11 @@ def plot_comparison(comparison: pd.DataFrame, path) -> None:
                         ha="center", va="bottom" if v >= 0 else "top", fontsize=7.5, color="#333333")
     ax.axhline(0, color="#555555", linewidth=1, zorder=3)
     ax.set_xticks(range(len(scopes)), scopes)
-    ax.set_ylabel("기준 EOQ 대비 연간 총비용 차이")
+    ax.set_ylabel("Annual total cost difference vs Baseline EOQ")
     ax.grid(axis="y", color="#e5e5e5", zorder=0)
-    ax.set_title("묶음별 총비용 차이 (음수 = 기준보다 절감)", loc="left", fontsize=11)
+    ax.set_title("Total cost difference by block (negative = saving vs baseline)", loc="left", fontsize=11)
     lo, hi = ax.get_ylim()
-    ax.set_ylim(lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.05)   # 막대 끝 값 표시 공간
+    ax.set_ylim(lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.05)   # room for the value labels
     ax.legend(frameon=False, loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2, fontsize=9)
     fig.tight_layout()
     fig.savefig(path, dpi=200)
@@ -238,7 +238,7 @@ def plot_comparison(comparison: pd.DataFrame, path) -> None:
 
 
 def plot_sensitivity(sens: pd.DataFrame, path) -> None:
-    """5.3 그림: 항목별 작은 그림 4개, 배수에 따른 기준 EOQ 대비 총비용 차이(%)."""
+    """5.3 figure: one small panel per parameter, total cost difference (%) vs Baseline EOQ by multiplier."""
     plt = _setup_matplotlib()
     params = list(dict.fromkeys(sens["param"]))
     methods = [m for m in COLORS if m in set(sens["method"])]
@@ -251,11 +251,11 @@ def plot_sensitivity(sens: pd.DataFrame, path) -> None:
                     label=LEGEND[m])
         ax.axhline(0, color="#555555", linewidth=1)
         ax.set_xticks(sorted(d["mult"].unique()))
-        ax.set_xlabel(f"{PARAM_NAMES.get(param, param)} 배수")
+        ax.set_xlabel(f"{PARAM_NAMES.get(param, param)} multiplier")
         ax.grid(axis="y", color="#e5e5e5")
-    axes[0].set_ylabel("기준 EOQ 대비 총비용 차이 (%)")
+    axes[0].set_ylabel("Cost difference vs baseline (%)")
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.suptitle("민감도 분석 (음수 = 기준보다 절감)", x=0.01, ha="left", fontsize=11)
+    fig.suptitle("Sensitivity analysis (negative = saving vs baseline)", x=0.01, ha="left", fontsize=11)
     fig.tight_layout(rect=(0, 0.1, 1, 1))
     fig.legend(handles, labels, frameon=False, loc="lower center", ncol=len(methods), fontsize=9)
     fig.savefig(path, dpi=200)

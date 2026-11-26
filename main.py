@@ -1,8 +1,8 @@
 """
-전체 실행.
+Run everything.
 
-  python main.py          # 실제 데이터 (data/raw 에 M5 필요)
-  python main.py --mock   # 가짜 정책 표로 시뮬레이션만 확인
+  python main.py          # real data (needs M5 in data/raw)
+  python main.py --mock   # simulation only, on a mock policy table
 """
 
 import argparse
@@ -21,20 +21,16 @@ def run_mock():
     schema.validate_demand_history(history, table)
     schema.validate_policy_table(table)
     table.to_csv(RESULTS / "mock_policy_table.csv", index=False)
-    print(f"가짜 정책 표 {len(table)}개 품목 저장 → results/mock_policy_table.csv")
+    print(f"Saved mock policy table ({len(table)} items) -> results/mock_policy_table.csv")
 
-    try:
-        result = simulation.simulate_table(table, history)
-    except NotImplementedError:
-        print("시뮬레이션 엔진 미구현 (src/simulation.py)")
-        return
+    result = simulation.simulate_table(table, history)
     schema.validate_result_table(result)
     result.to_csv(RESULTS / "mock_result.csv", index=False)
-    print("결과 저장 → results/mock_result.csv")
+    print("Saved result -> results/mock_result.csv")
 
 
 def run_full():
-    from src import data_prep, classification, experiments
+    from src import data_prep, classification, experiments, whatif
 
     sales, calendar, prices = data_prep.load_raw()
     daily = data_prep.to_item_daily(sales, calendar)
@@ -50,10 +46,10 @@ def run_full():
     schema.validate_demand_history(history, proposed_table)
     proposed_table.to_csv(RESULTS / "policy_table.csv", index=False)
 
-    # 5.1 분류 결과
+    # 5.1 classification result
     experiments.classification_summary(stats).to_csv(RESULTS / "5_1_classification.csv")
 
-    # 5.2 기준 EOQ · 동일 SL · ABC-XYZ · 비교안 (같은 seed → 같은 수요·리드타임, 공통 난수)
+    # 5.2 Baseline EOQ, Uniform SL, ABC-XYZ, Variant (same seed -> same demand and lead times, common random numbers)
     results = experiments.run_methods(stats, history)
     for name, result in results.items():
         schema.validate_result_table(result)
@@ -62,17 +58,16 @@ def run_full():
     comparison.to_csv(RESULTS / "5_2_comparison.csv", index=False)
     experiments.plot_comparison(comparison, RESULTS / "5_2_comparison.png")
 
-    # 5.3 민감도 분석
+    # 5.3 sensitivity analysis
     sens = experiments.sensitivity(stats, history)
     sens.to_csv(RESULTS / "5_3_sensitivity.csv", index=False)
     experiments.plot_sensitivity(sens, RESULTS / "5_3_sensitivity.png")
 
-    # 5.4 what-if (혁신 2): 현장 상황이 바뀌면 그룹별 비용·품절이 어떻게 달라지나
-    from src import whatif
+    # 5.4 what-if: how cost and stockouts by group change when conditions change
     wi = whatif.run_scenarios(stats, history)
     wi.to_csv(RESULTS / "5_4_whatif.csv", index=False)
     whatif.plot_whatif(wi, RESULTS / "5_4_whatif.png")
-    print("완료 → results/")
+    print("Done -> results/")
 
 
 if __name__ == "__main__":

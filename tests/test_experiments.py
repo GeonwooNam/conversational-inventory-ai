@@ -1,5 +1,5 @@
 """
-실험 함수 검증 (가짜 데이터, 반복 횟수를 줄여 빠르게).
+Tests of the experiment functions (mock data, few runs for speed).
 """
 
 import pandas as pd
@@ -34,7 +34,7 @@ def test_compare_with_baseline(mock_stats):
     comp = experiments.compare_with_baseline(results)
     base = comp[comp["method"] == experiments.METHOD_SHORT["baseline"]]
     assert (base["diff_vs_base"].abs() < 1e-9).all()
-    total = comp[(comp["scope"] == "전체") & (comp["method"] == experiments.METHOD_SHORT["proposed"])].iloc[0]
+    total = comp[(comp["scope"] == experiments.TOTAL) & (comp["method"] == experiments.METHOD_SHORT["proposed"])].iloc[0]
     assert total["total_cost"] == pytest.approx(results["proposed"]["total_cost"].sum())
     assert total["n_items"] == len(stats)
 
@@ -54,5 +54,5 @@ def test_sensitivity_shape(mock_stats, monkeypatch):
     sens = experiments.sensitivity(stats, history, n_runs=10, verbose=False)
     assert len(sens) == 3 * len(experiments.SENSITIVITY_METHODS)
     one = sens[sens["mult"] == 1.0]
-    # 배수 1.0 은 항목과 관계없이 같은 결과여야 한다
+    # multiplier 1.0 must give the same result for every parameter
     assert one.groupby("method")["total_cost"].nunique().max() == 1

@@ -1,130 +1,119 @@
-# ABC-XYZ 적응형 재고 정책 + 몬테카를로 시뮬레이션
+# ABC-XYZ Differentiated Inventory Policy with Monte Carlo Simulation
 
-정보프로그래밍(Advanced Programming, Prof. Mitali Sarkar) 팀 6 기말 프로젝트
-기반 논문: Zabraoui et al. (2026), "Conversational AI for inventory analytics: Leveraging large language models in supply chain management", Computers & Industrial Engineering
+Advanced Programming (Prof. Mitali Sarkar), Team 6 final project.
 
-## 무엇을 하나
+Base paper: Zabraoui et al. (2026), "Conversational AI for inventory analytics: Leveraging large language models in supply chain management", *Computers & Industrial Engineering*.
 
-기반 논문의 EOQ 모듈은 모든 품목에 같은 EOQ 공식 하나를 쓰고, 수요와 리드타임이 일정하다고 가정한다. 이걸 두 방향으로 확장한다.
+## Overview
 
-1. ABC-XYZ 기반 적응형 정책 선택: 매출 비중(ABC)과 수요 변동성(XYZ)으로 품목을 9개 그룹으로 나누고, 그룹마다 다른 재고 정책을 쓴다.
-2. 몬테카를로 what-if 분석: 수요와 리드타임을 랜덤으로 두고 여러 번 시뮬레이션해서 정책별 비용, 품절, 서비스 수준을 비교한다.
+The EOQ module of the base paper applies one EOQ formula to every item and assumes constant demand and lead time. This project extends it in two directions:
 
-핵심 실험은 "모든 품목에 단일 EOQ"(기준 모델)와 "ABC-XYZ 적응형 정책"(제안 방식)을 같은 시뮬레이션 환경에서 비교하고, 가정값을 바꿔 가며 결론이 유지되는지(민감도 분석) 보는 것이다.
+1. **ABC-XYZ policy selection.** Items are split into 9 groups by revenue share (ABC) and demand variability (XYZ). Each group gets its own inventory policy and service level.
+2. **Monte Carlo what-if simulation.** Demand and lead time are random. Each policy is simulated 1,000 times to compare cost, stockouts and service level, also under changed conditions.
 
 ```
-M5 데이터 → 전처리 → ABC-XYZ 분류 → 품목별 정책 표 → 몬테카를로 시뮬레이션 → 단일 EOQ와 비교 · 민감도 분석
+M5 data -> preprocessing -> ABC-XYZ classification -> policy table per item
+        -> Monte Carlo simulation -> comparison with benchmarks, sensitivity analysis, what-if scenarios
 ```
 
-## 일정
+### Methods compared
 
-| 날짜 | 목표 |
+| Method | Description |
 |---|---|
-| 11/27 | 기본 비교 결과 (제안 vs 기준) |
-| 11/28 | 민감도 분석, 결과 표·그림 |
-| 11/30 | 코드·논문·PPT 제출 |
-| 12/2 | 발표 |
+| Baseline EOQ | One EOQ for every item, no safety stock (the EOQ module of the base paper) |
+| Uniform SL | EOQ + reorder point + safety stock for every item, all at the same 95% service level (base paper eq. 5-6) |
+| ABC-XYZ | Policy and service level by group (A 99%, B 95%, C 90%; see `config.GROUP_POLICY`) |
+| Variant | ABC-XYZ, but plain EOQ also for the slow, irregular groups BZ, CY, CZ (for comparison only) |
 
-시간이 짧으니 완벽한 구조보다 정확하게 돌아가는 단순한 코드를 우선한다.
+All methods are simulated with the same random numbers per item (same demand and lead times), so differences come from the policies only.
 
-## 파일과 담당
+### Policies by group
 
-코드는 두 명이 나눠 맡는다. 논문은 다른 팀원 세 명이 쓴다.
+| | X (stable) | Y (variable) | Z (irregular) |
+|---|---|---|---|
+| **A** (top 80% of revenue) | EOQ + low safety stock | EOQ + reorder point + safety stock | Reorder point + high safety stock |
+| **B** (next 15%) | EOQ | EOQ + reorder point + safety stock | Periodic review |
+| **C** (last 5%) | EOQ | Periodic review | Order on demand |
 
-덩어리 1, 데이터·분류 (은지님) · 작업 가이드: [`docs/데이터_분류_작업_가이드.md`](docs/데이터_분류_작업_가이드.md)
-- `src/data_prep.py` M5 전처리
-- `src/classification.py` ABC, XYZ 분류
+## How to run
 
-덩어리 2, 시뮬레이션 (건우)
-- `src/simulation.py` 몬테카를로 엔진 (규칙은 파일 상단 설명 참고)
-- `src/whatif.py` what-if 시나리오 비교 (수요·리드타임·서비스 수준을 바꾸면 그룹별 비용·품절이 어떻게 달라지나)
-
-통합·실험 (건우)
-- `config.py` 모든 가정값
-- `src/policy.py` 그룹별 정책 규칙과 품목별 파라미터 (EOQ, 안전재고, 재주문점, 정기 검토 주기)
-- `src/schema.py` 두 사람이 주고받는 표 형식
-- `src/experiments.py` 논문 5장 실험
-- `main.py` 전체 실행
-
-각자 자기 담당 파일만 고친다. 담당 밖 파일을 고쳐야 할 것 같으면 고치기 전에 먼저 말한다.
-
-## 규칙
-
-1. 숫자(비용, 리드타임, 서비스 수준, 분류 기준, 반복 횟수 등)는 코드에 직접 쓰지 않고 전부 `config.py`에서 가져온다. 새 가정값이 필요하면 `config.py`에 추가하자고 말한다.
-2. `src/schema.py`의 표 형식(정책 표, 결과 표)은 두 사람 사이의 약속이다. 컬럼을 추가·삭제·이름변경할 땐 둘이 같이 확인한다.
-3. 함수 이름과 인자, 반환 형식은 이미 만들어진 틀(docstring)을 따른다. 바꿔야 하면 이유를 먼저 말한다.
-4. 시뮬레이션은 `config.SIMULATION`의 규칙을 따른다. 하루 단위로 3년을 돌리고 첫 1년(워밍업)은 집계하지 않는다(주문 간격이 1년 안팎인 품목이 많아 시작 재고 영향을 없애기 위함). 재주문 판단은 재고 포지션(창고 재고 + 오고 있는 물량) 기준, 품절은 판매 손실. 일 수요는 정규분포가 아니라 그 품목의 실제 365일 판매 기록에서 하루치를 무작위로 뽑는다(부트스트랩). 판매 0인 날이 많아서 정규분포를 쓰면 수요가 부풀려지기 때문이다. 정책 계산(안전재고·재주문점)은 평균·표준편차 공식을 그대로 쓴다.
-5. 작업이 끝나면 `pytest`와 `python main.py --mock`이 통과하는지 확인한다.
-6. 결과가 이상해 보이면(품절률 0이나 100%, 비용이 음수, 기준 모델과 차이가 비현실적으로 큼 등) 그냥 넘기지 말고 공유한다. 에러 없이 틀린 결과가 제일 위험하다.
-7. 새 라이브러리는 꼭 필요할 때만 추가하고 `requirements.txt`에 적는다. 기본은 numpy, pandas, scipy, matplotlib.
-8. 주석과 설명은 한국어로 쓴다. 논문 담당 팀원이 코드를 보고 방법론을 쓸 수 있게, 공식이나 규칙이 들어가는 곳에는 짧게 설명을 단다.
-
-## 이미 되어 있는 것
-
-- `config.py`: 가정값 전부 (현재 값은 팀 합의 전 임시값)
-- `src/schema.py`: 정책 표·결과 표·수요 기록(품목별 365일 판매 배열) 형식과 검사 함수
-- `src/policy.py`: EOQ, 안전재고, 재주문점 공식, 품목 한 줄 만들기, 단일 EOQ 기준 모델. 정기 검토 주기는 품목별 EOQ 주기를 주 단위로 반올림, ON_DEMAND는 창고가 비면 EOQ만큼 주문
-- `src/mock.py`: 가짜 정책 표와 가짜 수요 기록(판매 0인 날 포함). 시뮬레이션 담당이 데이터 없이 먼저 작업할 때 사용
-- `explore/check_xyz.py`: M5 부서·집계 단위별 ABC-XYZ 분포 사전 확인 (결과는 `explore/xyz_check.md`)
-- `tests/test_schema.py`: 통과
-- `src/simulation.py`: 몬테카를로 엔진 (1,000회를 numpy로 한꺼번에, 품목마다 같은 난수로 제안·기준 비교)
-- `tests/test_simulation.py`: 엔진 검증 (결정론 EOQ가 공식 총비용과 10% 안, 품절 0, 충족률 범위). 통과
-- `tests/test_data_prep.py`: 전처리·분류 검증용(남은 품목 522개, ABC-XYZ 9칸 표 등 미리 계산한 값과 비교). M5 원본이 있고 함수가 구현되면 skip이 풀린다.
-
-## 해야 할 것
-
-덩어리 1, 데이터·분류
-- `data_prep.py`: M5 원본을 읽고, config의 매장·부서·기간만 골라 품목별 일별 판매로 바꾸고, 주별 가격을 붙여 매출을 계산하고, 제외 조건(아래 데이터 절)을 적용한 뒤 품목별 요약(item_id, unit_price, demand_mean, demand_std, revenue_total)을 만든다. M5는 날짜가 열로 펼쳐진 넓은 형식이라 melt가 필요하다. 처리 순서는 파일 상단 설명 참고.
-- `data_prep.py`의 `demand_history()`: 품목별 365일 일별 판매 기록(시뮬레이션 부트스트랩용). 형식은 `schema.validate_demand_history`.
-- `data_prep.py`의 `weekly_sales()`: XYZ용 주별 판매량. 덜 찬 첫 주(6일)·마지막 주(2일)를 빼고 온전한 51주만 쓴다.
-- `classification.py`: 매출 누적 비중으로 ABC, 주별 판매량 변동계수(모집단 표준편차)로 XYZ.
-- `policy.py`의 `build_policy_table()`은 이미 동작한다. 분류 결과만 넘기면 된다.
-
-덩어리 2, 시뮬레이션
-- `simulation.py`: 파일 상단 설명의 하루 처리 순서와 정책별 주문 규칙대로 구현한다. 수요는 수요 기록에서 부트스트랩으로 뽑는다(가짜 데이터는 `mock.make_mock_demand_history`). 제안 방식과 기준 모델은 같은 seed로 돌려 같은 수요·리드타임을 겪게 한다. 리드타임이 랜덤이라 주문이 여러 건 동시에 걸려 있을 수 있으니 도착 예정 목록으로 관리한다.
-- 1차 완료 기준: `pytest tests/test_simulation.py` 통과. 특히 수요·리드타임 고정 + 안전재고 0인 EOQ에서 주문비+보관비가 EOQ 공식 총비용과 10% 안에서 맞아야 한다.
-- `whatif.py`: 조건을 바꿔 다시 돌리고 기본 조건과 그룹별로 나란히 비교 (구현 완료, 시나리오는 `config.WHATIF`, 결과 `results/5_4_whatif.csv·png`). "A그룹 서비스 수준 99% → 95%" 시나리오는 팀 확인 후 추가. 시간이 남으면 Streamlit 화면.
-
-통합·실험
-- `experiments.py`: 분류 요약(논문 5.1), 방식 4개 비교(5.2: 기준 EOQ, 동일 SL, ABC-XYZ, 비교안), 민감도 분석(5.3). what-if(5.4)는 `whatif.py`. 결과는 `results/`에 csv와 그림으로 저장한다. (구현 완료)
-
-제출 전 정리 (11/29, 결과·숫자가 확정된 뒤 한 번에)
-- 코드 영어화: 교수님·조교가 읽을 수 있도록 화면에 보이거나 읽히는 한글을 영어로 바꾼다.
-  - 주석, docstring, 출력 메시지(`[전처리] ...`, `완료 → results/` 등)
-  - csv 값(`전체`, `A그룹`, `동일 SL` 등)과 그림의 제목·축·범례. 바꾸면 `tests/`의 비교 문자열도 같이 고친다
-  - README 영어판
-  - `data_prep.py`, `classification.py`(은지님 담당)는 은지님께 먼저 확인
-- 변수·함수 이름은 이미 영어라 그대로 둔다.
-- 바꾼 뒤 `python main.py`를 다시 돌려 숫자가 이전 결과와 같은지 대조한다. 이름만 바뀌어야 한다.
-- 작업 가이드(`docs/`)와 팀 내부 문서는 한글 그대로 두고 제출물에서 뺄지 정한다.
-- 먼저 정할 것: 논문·PPT 언어(영어면 그림·표도 반드시 영어)
-
-## 실행
+Python 3.10 or later.
 
 ```
 pip install -r requirements.txt
-python main.py --mock   # 가짜 데이터로 확인
-python main.py          # 실제 데이터 (data/raw/ 에 M5 필요)
-pytest
+python main.py --mock   # quick check on mock data (no M5 needed)
+python main.py          # full run on M5 data (about 11 minutes)
+pytest                  # tests (the data tests are skipped if M5 is not in data/raw/)
 ```
 
-## 데이터: M5
+## Data: M5
 
-M5는 월마트가 2020년 수요예측 대회(Makridakis Competition 5회차)에 공개한 실제 판매 데이터다. 미국 3개 주 매장 10곳, 품목 3,049개, 2011-01-29 ~ 2016-05-22 (1,941일)의 일별 판매량이 있다.
+M5 is real daily sales data from Walmart, released for the M5 forecasting competition (2020): 10 stores in 3 US states, 3,049 items, 2011-01-29 to 2016-05-22 (1,941 days).
 
-- 받는 곳: Kaggle "M5 Forecasting - Accuracy" (kaggle.com/c/m5-forecasting-accuracy) → Data 탭. 로그인 후 대회 규칙 동의 필요.
-- 쓰는 파일: `sales_train_evaluation.csv`(매장×품목 한 줄, 날짜가 d_1~d_1941 열로 펼쳐진 형식), `calendar.csv`(d_n → 날짜·주차 wm_yr_wk), `sell_prices.csv`(매장×품목×주차별 가격, 판매 전 주는 줄 없음)
-- 세 파일을 `data/raw/`에 둔다. 용량이 커서 깃에 올리지 않는다.
-- 이번 범위: 매장 CA_1, 부서 HOUSEHOLD_1(생활용품, 유통기한 없음), 마지막 365일 d_1577~d_1941 (2015-05-24 ~ 2016-05-22). `config.DATA`에 있다.
-- 제외: 기간 중 가격 없는 주가 있는 품목(중간 출시), 1년 판매량 0인 품목, 마지막 28일 판매가 전부 0인 품목(단종 추정). 사전 확인 결과 HOUSEHOLD_1 532개 → 약 522개.
-- 품목별로 뽑는 값: 단가(주별 가격 평균), 일평균 수요와 표준편차(365일 기준), 연간 매출(ABC용), 온전한 주 51주치 주별 판매량(XYZ용), 365일 일별 판매 기록(시뮬레이션 부트스트랩용).
-- 사전 확인 결과 HOUSEHOLD_1 주별 기준으로 9개 그룹이 모두 채워짐(최소 BZ 12개). 일별 판매 0인 날이 약 46%.
-- 한계: 판매량이지 수요가 아니다(품절로 못 판 양은 기록에 없음). 주문비·보관비·리드타임은 데이터에 없어 config에서 가정한다.
+- Download: Kaggle "M5 Forecasting - Accuracy" (kaggle.com/c/m5-forecasting-accuracy), Data tab (requires login and accepting the competition rules).
+- Put these three files in `data/raw/` (not included because of their size):
+  - `sales_train_evaluation.csv`: one row per store x item, one column per day (d_1 ... d_1941)
+  - `calendar.csv`: day number d_n -> date and week (wm_yr_wk)
+  - `sell_prices.csv`: price per store x item x week
+- Scope (`config.DATA`): store CA_1, department HOUSEHOLD_1 (non-perishable household goods), last 365 days d_1577 to d_1941 (2015-05-24 to 2016-05-22).
+- Excluded: items with a week without a price (launched mid-period), items with zero sales in the year, items with zero sales in the last 28 days (likely discontinued). 532 items -> 522 items.
+- Per item: unit price (mean weekly price), mean and standard deviation of daily sales, annual revenue (for ABC), weekly sales over the 51 full weeks (for XYZ), and the 365 daily sales (for the bootstrap in the simulation).
+- Limitation: M5 records sales, not demand (demand lost to stockouts is not recorded). Order cost, holding cost and lead time are not in the data and are assumed in `config.py`.
 
-## 깃
+## Main assumptions (`config.py`)
 
-- 기본은 main에 바로 푸시한다. 대신 자기 담당 파일만 고친다.
-- 푸시 전에 `git pull`로 상대 변경을 먼저 받는다.
-- 파일을 덮어쓸까 걱정되는 큰 변경이면 백업 브랜치를 따로 파서(예: `backup/날짜-내용`) 거기에 먼저 올리고, 확인한 뒤 main에 합친다.
-- M5 원본과 `results/`는 깃에 올리지 않는다 (.gitignore에 있음).
-- 커밋 메시지는 한국어로 짧게, 무엇을 했는지만.
+| Item | Value |
+|---|---|
+| ABC thresholds | cumulative revenue share 80% / 95% |
+| XYZ thresholds | CV of weekly sales 0.5 / 1.0 |
+| Order cost | 40 per order |
+| Holding cost | 20% of unit price per year |
+| Lost-sale cost | 1.0 x unit price per lost unit |
+| Lead time | uniform integer, 3-7 days |
+| Simulation | daily steps, 3 years with the first year as warm-up, 1,000 runs, seed 42 |
+| Daily demand | bootstrap from the item's actual 365 daily sales |
+| Reorder decision | inventory position (on hand + on order); unmet demand is lost |
+
+All numbers used by the code are in `config.py`; none are hard-coded elsewhere.
+
+## Results
+
+`python main.py` writes these files to `results/`:
+
+| File | Paper section | Content |
+|---|---|---|
+| `5_1_classification.csv` | 5.1 | items, revenue share and policy per ABC-XYZ group |
+| `5_2_comparison.csv`, `.png` | 5.2 | annual cost, fill rate and stockout days per method, by group, block and total |
+| `5_3_sensitivity.csv`, `.png` | 5.3 | sensitivity to order cost, holding rate, lead time and lost-sale cost (x0.5, x1, x2) |
+| `5_4_whatif.csv`, `.png` | 5.4 | what-if scenarios: demand +20% (with and without replanning), lead time x1.5 |
+| `policy_table.csv` | | ABC-XYZ policy parameters per item (EOQ, safety stock, reorder point, review period) |
+| `result_*.csv` | | per-item simulation results for each method (mean of 1,000 runs, 95% confidence interval) |
+
+Total annual cost over the 522 items (from `5_2_comparison.csv`):
+
+| Method | Total cost | vs Baseline EOQ |
+|---|---:|---:|
+| Baseline EOQ | 95,606 | |
+| Uniform SL | 90,074 | -5.8% |
+| ABC-XYZ | 91,726 | -4.1% |
+| Variant | 90,796 | -5.0% |
+
+## Files
+
+```
+config.py              all assumptions
+main.py                runs the whole pipeline
+src/
+  data_prep.py         M5 preprocessing (filtering, prices, exclusions, item statistics)
+  classification.py    ABC and XYZ classification
+  policy.py            EOQ, safety stock, reorder point, review period; policy table per method
+  schema.py            formats of the policy table, result table and demand history, with checks
+  simulation.py        Monte Carlo engine (1,000 runs vectorized with numpy)
+  experiments.py       Section 5.1-5.3 experiments and figures
+  whatif.py            Section 5.4 what-if scenarios and figure
+  mock.py              mock data for testing without M5
+tests/                 tests (pytest)
+explore/check_xyz.py   preliminary check of the ABC-XYZ distribution in M5 (output: explore/xyz_check.md)
+data/raw/              put the M5 files here
+results/               output of main.py
+```

@@ -14,7 +14,7 @@ def test_baseline_table_matches_schema():
 
 
 def test_eoq_formula():
-    # 원 논문 Table 9 Product A: D=12000, S=40, H=2.0 → Q*≈693
+    # base paper Table 9, Product A: D=12000, S=40, H=2.0 -> Q* = 693
     assert round(policy.eoq(12000, 40, 2.0)) == 693
 
 

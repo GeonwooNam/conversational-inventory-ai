@@ -1,9 +1,7 @@
 """
-두 사람이 주고받는 데이터의 형식(계약).
+Formats of the tables passed between modules (the data contract).
 
-  [데이터·분류 담당]  --(정책 표)-->  [시뮬레이션 담당]  --(결과 표)-->  [실험·정리]
-
-이 파일을 바꾸면 반드시 둘이 같이 확인한다.
+  [data & classification]  --(policy table)-->  [simulation]  --(result table)-->  [experiments]
 """
 
 import pandas as pd
@@ -11,48 +9,48 @@ import pandas as pd
 POLICIES = ["EOQ_SS", "EOQ_ROP", "ROP_HIGH", "EOQ", "PERIODIC", "ON_DEMAND"]
 
 # ---------------------------------------------------------------
-# 정책 표: 품목 하나가 한 줄
+# Policy table: one row per item
 # ---------------------------------------------------------------
 POLICY_TABLE_COLUMNS = {
-    "item_id": "str",           # 품목 ID
+    "item_id": "str",           # item ID
     "abc": "str",               # A / B / C
     "xyz": "str",               # X / Y / Z
-    "group": "str",             # AX ~ CZ
-    "policy": "str",            # POLICIES 중 하나
-    "unit_price": "float",      # 단가
-    "demand_mean": "float",     # 일평균 수요
-    "demand_std": "float",      # 일 수요 표준편차
-    "annual_demand": "float",   # D: 연간 수요
-    "order_qty": "float",       # Q: 1회 주문량 (EOQ 등)
+    "group": "str",             # AX ... CZ
+    "policy": "str",            # one of POLICIES
+    "unit_price": "float",      # unit price
+    "demand_mean": "float",     # mean daily demand
+    "demand_std": "float",      # standard deviation of daily demand
+    "annual_demand": "float",   # D: annual demand
+    "order_qty": "float",       # Q: order quantity (EOQ etc.)
     "safety_stock": "float",    # SS
-    "reorder_point": "float",   # ROP (재주문점 정책이 아니면 0)
-    "review_period": "float",   # 정기 검토 주기(일), 정기 검토가 아니면 0
-    "order_up_to": "float",     # 정기 검토 시 목표 재고 수준, 아니면 0
+    "reorder_point": "float",   # ROP (0 for policies without a reorder point)
+    "review_period": "float",   # review period in days for periodic review, otherwise 0
+    "order_up_to": "float",     # order-up-to level for periodic review, otherwise 0
 }
 
 # ---------------------------------------------------------------
-# 결과 표: 품목 하나가 한 줄 (n_runs 회 반복의 평균과 신뢰구간)
+# Result table: one row per item (mean and confidence interval over n_runs runs)
 # ---------------------------------------------------------------
 RESULT_TABLE_COLUMNS = {
     "item_id": "str",
     "group": "str",
     "policy": "str",
-    "total_cost": "float",          # 주문비 + 보관비 + 품절비 (연간 기준)
+    "total_cost": "float",          # order + holding + stockout cost (per year)
     "total_cost_ci_low": "float",
     "total_cost_ci_high": "float",
     "order_cost": "float",
     "holding_cost": "float",
     "stockout_cost": "float",
-    "avg_inventory": "float",       # 평균 보유 재고
-    "stockout_days": "float",       # 품절이 발생한 날 수
-    "fill_rate": "float",           # 서비스 수준: 충족 수요 / 전체 수요
+    "avg_inventory": "float",       # average inventory on hand
+    "stockout_days": "float",       # days with a stockout (per year)
+    "fill_rate": "float",           # service level: demand met / total demand
 }
 
 
 # ---------------------------------------------------------------
-# 수요 기록: 부트스트랩용. 데이터 담당 → 시뮬레이션 담당
-# index = item_id, 열 = 0..364 (기간 365일의 일별 판매량, 정수)
-# 정책 표의 item_id 와 같은 품목이 같은 순서로 들어 있어야 한다.
+# Demand history: used for bootstrap sampling. data_prep -> simulation
+# index = item_id, columns = 0..364 (daily sales over the 365-day period, integers)
+# Must contain every item_id in the policy table.
 # ---------------------------------------------------------------
 DEMAND_HISTORY_DAYS = 365
 
@@ -60,30 +58,30 @@ DEMAND_HISTORY_DAYS = 365
 def validate_demand_history(hist: pd.DataFrame, policy_table: pd.DataFrame) -> None:
     missing = set(policy_table["item_id"]) - set(hist.index)
     if missing:
-        raise ValueError(f"수요 기록: 정책 표에 있는데 기록이 없는 품목 {len(missing)}개")
+        raise ValueError(f"demand history: {len(missing)} items in the policy table have no history")
     if hist.shape[1] != DEMAND_HISTORY_DAYS:
-        raise ValueError(f"수요 기록: 열이 {hist.shape[1]}개 (365개여야 함)")
+        raise ValueError(f"demand history: {hist.shape[1]} columns (should be 365)")
     if (hist.values < 0).any() or hist.isna().any().any():
-        raise ValueError("수요 기록: 음수나 빈 값이 있음")
+        raise ValueError("demand history: negative or missing values")
 
 
 def validate(df: pd.DataFrame, columns: dict, name: str = "table") -> None:
-    """필요한 컬럼이 다 있는지, 빈 값이 없는지 확인한다."""
+    """Check that all required columns exist and have no missing values."""
     missing = [c for c in columns if c not in df.columns]
     if missing:
-        raise ValueError(f"{name}: 빠진 컬럼 {missing}")
+        raise ValueError(f"{name}: missing columns {missing}")
     na = df[list(columns)].isna().sum()
     na = na[na > 0]
     if len(na):
-        raise ValueError(f"{name}: 빈 값이 있는 컬럼 {dict(na)}")
+        raise ValueError(f"{name}: columns with missing values {dict(na)}")
 
 
 def validate_policy_table(df: pd.DataFrame) -> None:
-    validate(df, POLICY_TABLE_COLUMNS, "정책 표")
+    validate(df, POLICY_TABLE_COLUMNS, "policy table")
     bad = set(df["policy"]) - set(POLICIES)
     if bad:
-        raise ValueError(f"정책 표: 알 수 없는 정책 {bad}")
+        raise ValueError(f"policy table: unknown policies {bad}")
 
 
 def validate_result_table(df: pd.DataFrame) -> None:
-    validate(df, RESULT_TABLE_COLUMNS, "결과 표")
+    validate(df, RESULT_TABLE_COLUMNS, "result table")

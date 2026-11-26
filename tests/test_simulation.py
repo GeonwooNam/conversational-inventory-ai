@@ -1,8 +1,8 @@
 """
-시뮬레이션 엔진 검증. 엔진이 구현되기 전에는 skip 된다.
+Tests of the simulation engine.
 
-핵심 검증: 수요·리드타임을 고정하고 안전재고 0인 EOQ 정책을 돌리면
-연간 주문비 + 보관비가 EOQ 공식의 총비용 TC = (D/Q)S + (Q/2)H 와 거의 같아야 한다.
+Key check: with fixed demand and lead time and an EOQ policy without safety stock,
+annual order cost + holding cost must be close to the EOQ total cost TC = (D/Q)S + (Q/2)H.
 """
 
 import numpy as np
@@ -22,10 +22,7 @@ def _eoq_row():
 
 
 def _run(row, **kw):
-    try:
-        return simulation.simulate_item(row, np.random.default_rng(0), **kw)
-    except NotImplementedError:
-        pytest.skip("시뮬레이션 엔진 미구현")
+    return simulation.simulate_item(row, np.random.default_rng(0), **kw)
 
 
 def test_deterministic_eoq_matches_formula():

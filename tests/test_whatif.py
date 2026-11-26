@@ -1,11 +1,11 @@
 """
-what-if 검증 (가짜 데이터, 반복 횟수를 줄여 빠르게).
+Tests of the what-if analysis (mock data, few runs for speed).
 """
 
 import pytest
 
 import config
-from src import mock, whatif
+from src import experiments, mock, whatif
 
 
 @pytest.fixture(scope="module")
@@ -23,7 +23,7 @@ def test_no_change_is_zero(mock_data):
 def test_more_demand_costs_more(mock_data):
     table, history = mock_data
     out = whatif.run_whatif(table, history, demand_scale=1.2, n_runs=20)
-    total = out[out["scope"] == "전체"]
+    total = out[out["scope"] == experiments.TOTAL]
     assert (total["diff_cost"] > 0).all()
 
 
@@ -37,8 +37,8 @@ def test_config_restored(mock_data):
 def test_service_level_only_changes_abc_xyz(mock_data):
     table, history = mock_data
     out = whatif.run_whatif(table, history, service_level={"A": 0.95}, n_runs=20)
-    total = out[out["scope"] == "전체"].set_index("method")["diff_cost"]
-    assert abs(total["기준 EOQ"]) < 1e-9 and abs(total["동일 SL"]) < 1e-9
+    total = out[out["scope"] == experiments.TOTAL].set_index("method")["diff_cost"]
+    assert abs(total["Baseline EOQ"]) < 1e-9 and abs(total["Uniform SL"]) < 1e-9
     assert abs(total["ABC-XYZ"]) > 0
 
 

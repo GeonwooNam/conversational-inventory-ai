@@ -1,93 +1,91 @@
 """
-실험 전체에서 쓰는 가정값을 모아 둔 파일.
+All assumptions used in the experiments, in one place.
 
-- 코드 어디에서든 숫자를 직접 쓰지 말고 여기서 불러 쓴다.
-- 민감도 분석은 이 값을 바꿔서 다시 돌리는 방식으로 한다.
-- 논문 3장(가정)은 이 파일을 기준으로 쓴다.
-
-[!] 아래 값은 팀 합의 전 임시값이다. 합의되면 이 파일만 고친다.
+- Code never hard-codes these numbers; it reads them from here.
+- Sensitivity analysis changes these values and runs again.
+- Section 3 of the paper (assumptions) follows this file.
 """
 
 # ---------------------------------------------------------------
-# 데이터 범위 (M5)
+# Data scope (M5)
 # ---------------------------------------------------------------
 DATA = {
-    "raw_dir": "data/raw",              # M5 원본 csv를 여기에 둔다 (깃에는 안 올라감)
+    "raw_dir": "data/raw",              # put the original M5 csv files here (not in git)
     "processed_dir": "data/processed",
-    "store_id": "CA_1",                 # 캘리포니아 1번 매장
-    "dept_id": "HOUSEHOLD_1",           # 생활용품 (유통기한 없는 품목, 약 500여 개)
+    "store_id": "CA_1",                 # California store 1
+    "dept_id": "HOUSEHOLD_1",           # household goods (non-perishable, about 500 items)
     "start_d": "d_1577",                # 2015-05-24
-    "end_d": "d_1941",                  # 2016-05-22 (마지막 365일)
-    "trailing_zero_days": 28,           # 기간 마지막 28일 판매가 전부 0이면 단종으로 보고 제외
+    "end_d": "d_1941",                  # 2016-05-22 (last 365 days)
+    "trailing_zero_days": 28,           # items with zero sales in the last 28 days are treated as discontinued
 }
 
 # ---------------------------------------------------------------
-# 분류 기준
+# Classification thresholds
 # ---------------------------------------------------------------
 CLASSIFICATION = {
-    # ABC: 매출 누적 비중 기준. A는 상위 80%, B는 그다음 15%, 나머지 C
+    # ABC: cumulative revenue share. A = top 80%, B = next 15%, C = the rest
     "abc_cutoffs": (0.80, 0.95),
-    # XYZ: 변동계수(CV = 표준편차 / 평균) 기준. CV<=0.5 X, <=1.0 Y, 그 외 Z
+    # XYZ: coefficient of variation (CV = std / mean). CV <= 0.5 X, <= 1.0 Y, otherwise Z
     "xyz_cutoffs": (0.5, 1.0),
-    # 변동계수는 주별 판매량으로 계산. 덜 찬 첫 주(6일)·마지막 주(2일)는 빼고 온전한 주(51주)만 사용
+    # CV uses weekly sales. The partial first week (6 days) and last week (2 days) are dropped (51 full weeks)
     "cv_period": "W",
     "complete_weeks_only": True,
 }
 
 # ---------------------------------------------------------------
-# 비용 가정 (M5에 없는 값)
+# Cost assumptions (not in M5)
 # ---------------------------------------------------------------
 COST = {
-    "order_cost": 40.0,           # S: 1회 주문비용
-    "holding_rate": 0.20,         # H = 단가 × holding_rate (연간)
-    "lost_sale_cost_rate": 1.0,   # 품절 1개당 비용 = 단가 × 이 값 (판매 손실)
+    "order_cost": 40.0,           # S: cost per order
+    "holding_rate": 0.20,         # H = unit price x holding_rate (per year)
+    "lost_sale_cost_rate": 1.0,   # cost per lost unit = unit price x this value (lost sale)
     "days_per_year": 365,
 }
 
 # ---------------------------------------------------------------
-# 리드타임과 서비스 수준
+# Lead time and service level
 # ---------------------------------------------------------------
 LEAD_TIME = {
     "min_days": 3,
-    "max_days": 7,                # 시뮬레이션에서는 [min, max] 정수 균등분포로 뽑는다
+    "max_days": 7,                # the simulation draws a uniform integer in [min, max]
 }
 
-# 그룹별 목표 서비스 수준 (안전재고의 z값을 결정)
+# Target service level by ABC class (sets the z value of safety stock)
 SERVICE_LEVEL = {"A": 0.99, "B": 0.95, "C": 0.90}
 
-# 정기 검토 정책의 검토 주기
-# 품목별 EOQ 주기(EOQ / 일평균 수요)를 round_to_days 단위로 반올림하고, min_days 보다 짧게 하지 않는다.
-# 7일 고정으로 하면 수요가 적은 품목(EOQ 주기 수백 일)도 매주 주문해 주문비가 크게 늘어난다.
+# Review period of the periodic review policy
+# Each item's EOQ cycle (EOQ / mean daily demand) is rounded to a multiple of round_to_days, and never below min_days.
+# A fixed 7-day period would make slow items (EOQ cycle of hundreds of days) order every week and raise order cost.
 REVIEW_PERIOD = {"round_to_days": 7, "min_days": 7}
 
 # ---------------------------------------------------------------
-# 그룹별 정책 (아이디어 문서 기준)
-# 정책 이름은 src/schema.py 의 POLICIES 와 같아야 한다.
+# Policy by group
+# Policy names must match POLICIES in src/schema.py.
 # ---------------------------------------------------------------
 GROUP_POLICY = {
-    "AX": "EOQ_SS",     # EOQ + 낮은 안전재고
-    "AY": "EOQ_ROP",    # EOQ + 재주문점 + 안전재고
-    "AZ": "ROP_HIGH",   # 재주문점 + 높은 안전재고
+    "AX": "EOQ_SS",     # EOQ + low safety stock
+    "AY": "EOQ_ROP",    # EOQ + reorder point + safety stock
+    "AZ": "ROP_HIGH",   # reorder point + high safety stock
     "BX": "EOQ",
     "BY": "EOQ_ROP",
-    "BZ": "PERIODIC",   # 정기 검토
+    "BZ": "PERIODIC",   # periodic review
     "CX": "EOQ",
     "CY": "PERIODIC",
-    "CZ": "ON_DEMAND",  # 필요할 때만 주문
+    "CZ": "ON_DEMAND",  # order only when needed
 }
 
-# 두 번째 비교 기준: 동일 서비스 수준 안전재고 정책(동일 SL). 모든 품목에 같은 서비스 수준으로 안전재고
-# (policy.build_uniform_ss_table). ABC-XYZ 정책의 그룹별 서비스 수준(A 0.99, B 0.95, C 0.90)의 가운데 값
+# Second benchmark: uniform service-level safety stock policy (Uniform SL). Every item gets safety stock at the same
+# service level (policy.build_uniform_ss_table). 0.95 is the middle of the ABC-XYZ levels (A 0.99, B 0.95, C 0.90).
 UNIFORM_SS = {"service_level": 0.95}
 
-# 비교 실험용 정책 배정 (최종 정책이 아님, 논문·보고서의 비교 자료)
-#   low_groups_eoq: 수요가 적고 불규칙한 BZ·CY·CZ 도 기준과 같은 EOQ 를 쓰는 경우.
-#                   단순 정책(정기 검토, 필요 시 주문)을 쓰는 대가가 얼마인지 본다.
+# Policy assignments for comparison only (not the final policy; used as reference in the paper)
+#   low_groups_eoq: the slow and irregular groups BZ, CY, CZ also use plain EOQ like the baseline.
+#                   Shows what the simple policies (periodic review, order on demand) cost.
 GROUP_POLICY_VARIANTS = {
     "low_groups_eoq": {**GROUP_POLICY, "BZ": "EOQ", "CY": "EOQ", "CZ": "EOQ"},
 }
 
-# 안전재고 배수: AX는 낮게, AZ는 높게 등 정책별 조정값
+# Safety stock multiplier by policy (low for AX, high for AZ, and so on)
 SAFETY_MULTIPLIER = {
     "EOQ_SS": 0.5,
     "EOQ_ROP": 1.0,
@@ -98,49 +96,49 @@ SAFETY_MULTIPLIER = {
 }
 
 # ---------------------------------------------------------------
-# 시뮬레이션 규칙 (엔진 구현 시 이대로 따른다)
+# Simulation rules (the engine follows these)
 # ---------------------------------------------------------------
 SIMULATION = {
-    # 3년을 돌리고 첫 1년(워밍업)은 집계하지 않는다. 남은 2년을 연 단위로 환산.
-    # C그룹은 주문 간격이 1년 안팎이라 1년만 돌리면 공짜로 받은 시작 재고가 결과를 좌우한다.
-    # 확인 결과 3년·5년·10년의 차이는 0.1% 안이라 3년이면 충분하다.
+    # Run 3 years and do not count the first year (warm-up). The remaining 2 years are converted to per-year values.
+    # C items order about once a year, so in a 1-year run the free starting stock would drive the result.
+    # 3, 5 and 10 years differ by less than 0.1%, so 3 years is enough.
     "horizon_days": 1095,
     "warmup_days": 365,
     "n_runs": 1000,
     "seed": 42,
-    "time_step": "day",                     # 하루 단위로 진행
-    "reorder_basis": "inventory_position",  # 재주문 판단: 창고 재고 + 오고 있는 물량
-    "stockout_rule": "lost_sales",          # 품절 수요는 판매 손실로 끝남 (나중에 채우지 않음)
-    # 일 수요: 그 품목의 실제 365일 일별 판매량에서 하루치를 무작위로 뽑는다 (부트스트랩).
-    # 판매 0인 날이 44~74%라 0에서 자른 정규분포는 0인 날을 줄이고 평균을 키운다.
-    # 정책 계산(안전재고·재주문점)은 그대로 평균·표준편차 공식을 쓴다.
+    "time_step": "day",                     # one step per day
+    "reorder_basis": "inventory_position",  # reorder decision: on hand + on order
+    "stockout_rule": "lost_sales",          # unmet demand is lost (no backorders)
+    # Daily demand: one day drawn at random from the item's actual 365 daily sales (bootstrap).
+    # 44-74% of days have zero sales, so a normal distribution truncated at 0 would remove zero days and inflate the mean.
+    # The policy formulas (safety stock, reorder point) still use the mean and standard deviation.
     "demand_dist": "bootstrap",
-    "initial_inventory": "order_qty_plus_ss",  # 시작 재고 = 주문량 + 안전재고
-    "confidence": 0.95,                     # 결과 신뢰구간
+    "initial_inventory": "order_qty_plus_ss",  # starting stock = order quantity + safety stock
+    "confidence": 0.95,                     # confidence interval of the results
 }
 
 # ---------------------------------------------------------------
-# 민감도 분석 범위: 기본값에 곱할 배수
+# Sensitivity analysis: multipliers applied to the base values
 # ---------------------------------------------------------------
 SENSITIVITY = {
     "order_cost": [0.5, 1.0, 2.0],
     "holding_rate": [0.5, 1.0, 2.0],
-    "lead_time_scale": [1.0, 1.5, 2.0],     # 리드타임 [min, max] 에 곱하고 반올림 (1.5 → 5~11일, 2.0 → 6~14일)
-    "lost_sale_cost_rate": [0.5, 1.0, 2.0], # 절감이 품절비 감소에서 나오므로 품절비 가정도 확인
+    "lead_time_scale": [1.0, 1.5, 2.0],     # multiplies lead time [min, max] and rounds (1.5 -> 5-11 days, 2.0 -> 6-14 days)
+    "lost_sale_cost_rate": [0.5, 1.0, 2.0], # the savings come from lower stockout cost, so this assumption is checked too
 }
 
 # ---------------------------------------------------------------
-# what-if 시나리오 (논문 혁신 2, 계획안 실험 3. src/whatif.py)
-# 현장 상황이 바뀌면 그룹별 비용·품절이 어떻게 달라지는지 보여 준다. 정책 규칙을 바꾸는 것이 아니다.
-#   demand_scale: 수요 기록에 곱하는 배수, lead_time_scale: 리드타임 [min, max] 에 곱하는 배수
-#   service_level: 등급별 서비스 수준 바꾸기 (예: {"A": 0.95}), replan: 바뀐 조건으로 정책 표를 다시 계산할지
-# "A그룹 서비스 수준 99% → 95%" 시나리오({"service_level": {"A": 0.95}})는 팀 확인 후 추가한다.
+# What-if scenarios (src/whatif.py)
+# Shows how cost and stockouts by group change when conditions change. The policy rules stay the same.
+#   demand_scale: multiplier on the demand history, lead_time_scale: multiplier on lead time [min, max]
+#   service_level: change the service level of a class (e.g. {"A": 0.95}),
+#   replan: whether to recompute the policy table under the new conditions
 # ---------------------------------------------------------------
 WHATIF = {
     "n_runs": 1000,
     "scenarios": {
-        "수요 +20% (정책 재계산)": {"demand_scale": 1.2},
-        "수요 +20% (정책 그대로)": {"demand_scale": 1.2, "replan": False},
-        "리드타임 ×1.5 (정책 재계산)": {"lead_time_scale": 1.5},
+        "Demand +20% (replanned)": {"demand_scale": 1.2},
+        "Demand +20% (not replanned)": {"demand_scale": 1.2, "replan": False},
+        "Lead time x1.5 (replanned)": {"lead_time_scale": 1.5},
     },
 }

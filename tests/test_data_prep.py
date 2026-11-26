@@ -1,8 +1,8 @@
 """
-데이터 전처리·분류 검증. M5 원본이 없거나 함수가 구현되기 전에는 skip 된다.
+Tests of preprocessing and classification. Skipped when the M5 files are not in data/raw.
 
-기대값은 현재 config(CA_1, HOUSEHOLD_1, d_1577~d_1941, 분류 기준 0.80/0.95, 0.5/1.0, 28일)로 미리 계산한 값이다.
-config 범위가 바뀌면 이 테스트는 skip 되고, 기대값을 다시 계산해야 한다.
+Expected values were computed with the current config (CA_1, HOUSEHOLD_1, d_1577 ... d_1941, thresholds 0.80/0.95,
+0.5/1.0, 28 days). If the config scope changes these tests are skipped and the expected values must be recomputed.
 """
 
 from pathlib import Path
@@ -26,21 +26,18 @@ RAW_FILES = ["sales_train_evaluation.csv", "calendar.csv", "sell_prices.csv"]
 def built():
     raw = Path(config.DATA["raw_dir"])
     if not all((raw / f).exists() for f in RAW_FILES):
-        pytest.skip("data/raw/ 에 M5 원본 없음")
+        pytest.skip("M5 files not found in data/raw/")
     if any(config.DATA.get(k) != v for k, v in EXPECTED_SCOPE.items()) or \
             any(tuple(config.CLASSIFICATION[k]) != v for k, v in EXPECTED_CUTOFFS.items()):
-        pytest.skip("config 범위·기준이 바뀌어 기대값을 다시 계산해야 함")
-    try:
-        sales, calendar, prices = data_prep.load_raw()
-        daily = data_prep.to_item_daily(sales, calendar)
-        daily = data_prep.attach_prices(daily, prices)
-        stats = data_prep.item_stats(daily)
-        history = data_prep.demand_history(daily)
-        weekly = data_prep.weekly_sales(daily)
-        stats["abc"] = classification.abc_classify(stats).values
-        stats["xyz"] = stats["item_id"].map(classification.xyz_classify(weekly))
-    except NotImplementedError:
-        pytest.skip("전처리·분류 미구현")
+        pytest.skip("config scope or thresholds changed; expected values must be recomputed")
+    sales, calendar, prices = data_prep.load_raw()
+    daily = data_prep.to_item_daily(sales, calendar)
+    daily = data_prep.attach_prices(daily, prices)
+    stats = data_prep.item_stats(daily)
+    history = data_prep.demand_history(daily)
+    weekly = data_prep.weekly_sales(daily)
+    stats["abc"] = classification.abc_classify(stats).values
+    stats["xyz"] = stats["item_id"].map(classification.xyz_classify(weekly))
     return {"daily": daily, "stats": stats, "history": history, "weekly": weekly}
 
 
@@ -71,7 +68,7 @@ def test_demand_history(built):
     h = built["history"]
     assert h.shape == (522, 365)
     assert list(h.columns) == list(range(365))
-    # 첫 품목의 첫 5일 (d_1577 ~ d_1581)
+    # first 5 days of the first item (d_1577 ... d_1581)
     assert h.loc["HOUSEHOLD_1_001"].iloc[:5].tolist() == [0, 2, 0, 1, 0]
     assert (h == 0).to_numpy().mean() == pytest.approx(0.459, abs=0.001)
 

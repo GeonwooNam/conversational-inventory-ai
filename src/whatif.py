@@ -1,15 +1,18 @@
 """
-[시뮬레이션 담당] what-if 분석 (논문 혁신 2, 계획안 실험 3).
+What-if analysis (Section 5.4).
 
-조건(수요 배수, 리드타임 배수, 그룹별 서비스 수준)을 바꿔서 다시 돌리고, 기본 조건 결과와 그룹별로 나란히 비교한다.
-민감도 분석(experiments.sensitivity)이 "우리가 정한 비용 가정이 바뀌어도 결론이 같은가"를 본다면,
-what-if 는 "현장 상황이 바뀌면 그룹별 비용·품절이 어떻게 달라지는가"를 보여 주는 의사결정 도구다.
+Change the conditions (demand multiplier, lead time multiplier, service level by class), run again, and compare with
+the base condition group by group.
+Sensitivity analysis (experiments.sensitivity) asks "does the conclusion hold if our cost assumptions change?";
+what-if asks "how do cost and stockouts by group change when the operating conditions change?" (a decision tool).
 
-  replan=True  : 바뀐 조건을 알고 정책 표(EOQ, 안전재고, 재주문점, 검토 주기)를 다시 계산한다
-  replan=False : 정책 표는 기본 조건 그대로 두고 바뀐 조건만 겪는다 (예: 수요가 늘었는데 정책을 안 고친 경우)
+  replan=True  : the new conditions are known and the policy table (EOQ, safety stock, reorder point, review period)
+                 is recomputed
+  replan=False : the policy table stays at the base condition and only the conditions change
+                 (e.g. demand went up but the policy was not updated)
 
-기본 조건과 시나리오는 같은 seed 로 돌린다. 수요 배수는 수요 기록 전체에 곱하므로 날마다 뽑히는 날짜도 같다.
-필요하면 이 함수를 감싸는 간단한 Streamlit 화면(app.py)을 따로 만든다.
+The base condition and the scenarios use the same seed. The demand multiplier scales the whole demand history,
+so the same days are drawn.
 """
 
 from contextlib import contextmanager, ExitStack
@@ -21,18 +24,18 @@ import config
 from src import experiments, simulation
 
 STATS_COLS = ["item_id", "abc", "xyz", "unit_price", "demand_mean", "demand_std"]
-SCOPES = {g: [g] for g in experiments.GROUPS} | experiments.BLOCKS | {"전체": experiments.GROUPS}
+SCOPES = {g: [g] for g in experiments.GROUPS} | experiments.BLOCKS | {experiments.TOTAL: experiments.GROUPS}
 
 
 @contextmanager
 def _service_level(override: dict | None):
-    """config.SERVICE_LEVEL 을 잠시 바꾼다 (예: {"A": 0.95}). ABC-XYZ 정책에만 영향, 동일 SL 은 config.UNIFORM_SS 를 쓴다."""
+    """Temporarily change config.SERVICE_LEVEL (e.g. {"A": 0.95}). Affects only ABC-XYZ; Uniform SL uses config.UNIFORM_SS."""
     saved = copy.deepcopy(config.SERVICE_LEVEL)
     try:
         if override:
             unknown = set(override) - set(saved)
             if unknown:
-                raise ValueError(f"알 수 없는 등급: {unknown}")
+                raise ValueError(f"unknown class: {unknown}")
             config.SERVICE_LEVEL.update(override)
         yield
     finally:
@@ -41,7 +44,7 @@ def _service_level(override: dict | None):
 
 
 def _summary(results: dict) -> pd.DataFrame:
-    """방식별 결과 표 → (범위, 방식) 한 줄씩 total_cost·fill_rate·stockout_days 요약."""
+    """Result table per method -> one row per (scope, method) with total_cost, fill_rate, stockout_days."""
     rows = []
     for m, r in results.items():
         for scope, groups in SCOPES.items():
@@ -55,21 +58,21 @@ def _summary(results: dict) -> pd.DataFrame:
 def run_methods_under(stats: pd.DataFrame, demand_history: pd.DataFrame, methods, n_runs: int,
                       demand_scale: float = 1.0, lead_time_scale: float = 1.0,
                       service_level: dict | None = None, replan: bool = True) -> dict:
-    """한 조건에서 방식별 결과 표를 돌려준다."""
+    """Return the result table of each method under one condition."""
     history = demand_history * demand_scale
     plan_stats = stats.copy()
     if replan:
-        # 수요 기록에 배수를 곱하면 일 평균·표준편차도 같은 배수로 바뀐다
+        # scaling the demand history scales the daily mean and std by the same factor
         plan_stats["demand_mean"] *= demand_scale
         plan_stats["demand_std"] *= demand_scale
 
     with ExitStack() as stack:
-        if replan:   # 정책 표를 바뀐 조건(리드타임, 서비스 수준)으로 계산
+        if replan:   # compute the policy tables under the new conditions (lead time, service level)
             stack.enter_context(experiments.scaled_config("lead_time_scale", lead_time_scale))
             stack.enter_context(_service_level(service_level))
         tables = experiments.build_method_tables(plan_stats, methods)
 
-    with ExitStack() as stack:   # 시뮬레이션은 항상 바뀐 조건(리드타임)을 겪는다
+    with ExitStack() as stack:   # the simulation always runs under the new conditions (lead time)
         stack.enter_context(experiments.scaled_config("lead_time_scale", lead_time_scale))
         return {m: simulation.simulate_table(t, history, n_runs=n_runs) for m, t in tables.items()}
 
@@ -79,15 +82,15 @@ def run_whatif(policy_table: pd.DataFrame, demand_history: pd.DataFrame, demand_
                n_runs: int = 200, methods=None, replan: bool = True,
                base_summary: pd.DataFrame | None = None) -> pd.DataFrame:
     """
-    바뀐 조건으로 정책 표를 다시 계산·시뮬레이션하고 (demand_scale 은 수요 기록에 곱한다),
-    그룹별 total_cost, fill_rate, stockout_days 를 기본 조건과 나란히 돌려준다.
+    Recompute and simulate the policy tables under the new conditions (demand_scale multiplies the demand history),
+    and return total_cost, fill_rate, stockout_days by group next to the base condition.
 
-    policy_table: 품목 통계 컬럼(item_id, abc, xyz, unit_price, demand_mean, demand_std)이 있는 표
-                  (정책 표나 품목 통계표 둘 다 된다)
-    service_level: 등급별 서비스 수준 바꾸기, 예: {"A": 0.95}. ABC-XYZ 에만 영향
-    methods: 비교할 방식 (기본: 기준 EOQ, 동일 SL, ABC-XYZ)
-    base_summary: 기본 조건 요약을 이미 갖고 있으면 넘겨서 다시 돌리지 않는다 (같은 n_runs 여야 함)
-    출력: 한 줄 = (범위, 방식). base_* / scen_* 열과 차이(diff_cost, diff_pct)
+    policy_table: table with the item statistics columns (item_id, abc, xyz, unit_price, demand_mean, demand_std)
+                  (either the policy table or the item statistics)
+    service_level: change the service level of a class, e.g. {"A": 0.95}. Affects only ABC-XYZ
+    methods: methods to compare (default: Baseline EOQ, Uniform SL, ABC-XYZ)
+    base_summary: pass the base summary if already computed to avoid running it again (same n_runs)
+    Output: one row = (scope, method). *_base / *_scen columns and the difference (diff_cost, diff_pct)
     """
     methods = methods or experiments.SENSITIVITY_METHODS
     stats = policy_table[STATS_COLS].copy()
@@ -103,14 +106,14 @@ def run_whatif(policy_table: pd.DataFrame, demand_history: pd.DataFrame, demand_
 
 def base_summary(policy_table: pd.DataFrame, demand_history: pd.DataFrame, n_runs: int = 200,
                  methods=None) -> pd.DataFrame:
-    """기본 조건 요약 (여러 시나리오에서 재사용)."""
+    """Summary of the base condition (reused across scenarios)."""
     methods = methods or experiments.SENSITIVITY_METHODS
     return _summary(run_methods_under(policy_table[STATS_COLS].copy(), demand_history, methods, n_runs))
 
 
 def run_scenarios(item_stats: pd.DataFrame, demand_history: pd.DataFrame, scenarios: dict | None = None,
                   n_runs: int | None = None, verbose: bool = True) -> pd.DataFrame:
-    """config.WHATIF 의 시나리오들을 차례로 돌려 한 표로 모은다 (논문용, n_runs 기본 config.WHATIF['n_runs'])."""
+    """Run the scenarios in config.WHATIF and collect them in one table (n_runs defaults to config.WHATIF['n_runs'])."""
     scenarios = scenarios or config.WHATIF["scenarios"]
     n_runs = n_runs or config.WHATIF["n_runs"]
     base = base_summary(item_stats, demand_history, n_runs)
@@ -125,18 +128,18 @@ def run_scenarios(item_stats: pd.DataFrame, demand_history: pd.DataFrame, scenar
 
 
 def plot_whatif(table: pd.DataFrame, path) -> None:
-    """what-if 그림: 시나리오별 전체 총비용 변화(%)와 충족률 변화(%p), 방식별 막대."""
+    """What-if figure: change in total cost (%) and fill rate (pp) per scenario, bars by method."""
     plt = experiments._setup_matplotlib()
-    t = table[table["scope"] == "전체"]
+    t = table[table["scope"] == experiments.TOTAL]
     scenarios = list(dict.fromkeys(t["scenario"]))
-    colors = {"기준 EOQ": "#9c9c9c", **experiments.COLORS}
-    labels = {"기준 EOQ": "기준 EOQ", **experiments.LEGEND}
+    colors = {"Baseline EOQ": "#9c9c9c", **experiments.COLORS}
+    labels = {"Baseline EOQ": "Baseline EOQ", **experiments.LEGEND}
     methods = [m for m in colors if m in set(t["method"])]
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.3))
     width = 0.8 / len(methods)
     for ax, (col, ylabel, fmt) in zip(axes, [
-            ("diff_pct", "기본 조건 대비 총비용 변화 (%)", "{:+.1f}%"),
-            ("fill_pp", "기본 조건 대비 충족률 변화 (%p)", "{:+.2f}")]):
+            ("diff_pct", "Change in total cost vs base condition (%)", "{:+.1f}%"),
+            ("fill_pp", "Change in fill rate vs base condition (pp)", "{:+.2f}")]):
         for i, m in enumerate(methods):
             d = t[t["method"] == m].set_index("scenario").loc[scenarios]
             vals = d["diff_pct"] * 100 if col == "diff_pct" else (d["fill_rate_scen"] - d["fill_rate_base"]) * 100
@@ -152,7 +155,7 @@ def plot_whatif(table: pd.DataFrame, path) -> None:
         lo, hi = ax.get_ylim()
         ax.set_ylim(lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.08)
     handles, labs = axes[0].get_legend_handles_labels()
-    fig.suptitle("what-if 시나리오: 기본 조건 대비 변화", x=0.01, ha="left", fontsize=11)
+    fig.suptitle("What-if scenarios: change vs base condition", x=0.01, ha="left", fontsize=11)
     fig.tight_layout(rect=(0, 0.08, 1, 1))
     fig.legend(handles, labs, frameon=False, loc="lower center", ncol=len(methods), fontsize=9)
     fig.savefig(path, dpi=200)

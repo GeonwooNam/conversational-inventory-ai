@@ -6,13 +6,13 @@ import config
 
 def abc_classify(stats: pd.DataFrame) -> pd.Series:
     """
-    매출 누적 비중으로 A/B/C 를 붙인다.
-    입력: item_id, revenue_total 컬럼이 있는 표
-    출력: item_id 순서와 같은 'A'/'B'/'C' Series
+    Assign A/B/C by cumulative revenue share.
+    Input: table with item_id and revenue_total columns
+    Output: 'A'/'B'/'C' Series in the same order as the input
 
-    규칙: 매출 내림차순으로 정렬해 누적 비중 = 누적 매출 / 전체 매출 (자기 자신 포함).
-      누적 비중 <= abc_cutoffs[0](0.80) 이면 A, <= abc_cutoffs[1](0.95) 이면 B, 나머지 C.
-      (80%를 넘게 만드는 품목은 A가 아니라 B로 가도록)
+    Rule: sort by revenue (descending); cumulative share = cumulative revenue / total revenue (including the item).
+      Cumulative share <= abc_cutoffs[0] (0.80) -> A, <= abc_cutoffs[1] (0.95) -> B, otherwise C.
+      (the item that pushes the share past 80% goes to B, not A)
     """
     cut_a, cut_b = config.CLASSIFICATION["abc_cutoffs"]
     rev = stats["revenue_total"].sort_values(ascending=False, kind="mergesort")
@@ -23,12 +23,12 @@ def abc_classify(stats: pd.DataFrame) -> pd.Series:
 
 def xyz_classify(weekly: pd.DataFrame) -> pd.Series:
     """
-    주별 판매량(data_prep.weekly_sales 결과)으로 변동계수 CV = 표준편차 / 평균 을 구해 X/Y/Z 를 붙인다.
-    일별로 하면 0인 날이 많아 거의 전부 Z가 되므로 주별로 한다. 덜 찬 주는 weekly_sales 에서 이미 빠져 있다.
-    표준편차는 모집단 표준편차(ddof=0)로 통일한다.
-    출력: item_id 를 인덱스로 하는 'X'/'Y'/'Z' Series
+    Assign X/Y/Z by the coefficient of variation CV = std / mean of weekly sales (output of data_prep.weekly_sales).
+    Weekly, because daily sales have so many zero days that almost every item would be Z. Partial weeks are already
+    removed in weekly_sales. The standard deviation is the population std (ddof=0).
+    Output: 'X'/'Y'/'Z' Series indexed by item_id
 
-    규칙: CV <= xyz_cutoffs[0](0.5) 이면 X, <= xyz_cutoffs[1](1.0) 이면 Y, 나머지 Z.
+    Rule: CV <= xyz_cutoffs[0] (0.5) -> X, <= xyz_cutoffs[1] (1.0) -> Y, otherwise Z.
     """
     cut_x, cut_y = config.CLASSIFICATION["xyz_cutoffs"]
     cv = weekly.std(axis=1, ddof=0) / weekly.mean(axis=1)

@@ -1,6 +1,6 @@
 """
-가짜 정책 표. 실제 데이터 쪽이 끝나기 전에 시뮬레이션 담당이 이걸로 먼저 작업한다.
-형식은 schema.POLICY_TABLE_COLUMNS 와 같다.
+Mock policy table and demand history, for testing without the M5 data.
+Same format as schema.POLICY_TABLE_COLUMNS.
 """
 
 import numpy as np
@@ -12,8 +12,8 @@ from src import policy as pol
 
 def make_mock_demand_history(policy_table: pd.DataFrame, seed: int = 1) -> pd.DataFrame:
     """
-    가짜 수요 기록 (365일). 실제 M5처럼 판매 0인 날이 섞이도록,
-    매일 '팔리는 날인지'를 먼저 뽑고 팔리는 날에만 포아송으로 개수를 뽑는다.
+    Mock demand history (365 days). To include zero-sales days like the real M5 data,
+    first draw whether an item sells on a day, then draw the quantity (Poisson) only on selling days.
     """
     rng = np.random.default_rng(seed)
     rows = {}

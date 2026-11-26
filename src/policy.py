@@ -1,11 +1,11 @@
 """
-[통합 담당] 품목별 정책 파라미터 계산.
+Policy parameters for each item.
 
-교과서 공식(EOQ, 안전재고, 재주문점)과 그룹별 정책 규칙.
-  - EOQ 계열(EOQ, EOQ_SS, EOQ_ROP, ROP_HIGH): 주문량 = EOQ, 재주문점 = 리드타임 기대수요 + 안전재고
-  - PERIODIC: 검토 주기 = 품목별 EOQ 주기를 주 단위로 반올림(config.REVIEW_PERIOD),
-              목표 재고 = (검토 주기 + 리드타임) 기대수요 + 안전재고
-  - ON_DEMAND: 창고가 비고 오는 주문이 없을 때만 EOQ 만큼 주문 (안전재고 없음)
+Textbook formulas (EOQ, safety stock, reorder point) and the policy rules by group.
+  - EOQ family (EOQ, EOQ_SS, EOQ_ROP, ROP_HIGH): order quantity = EOQ, reorder point = lead-time demand + safety stock
+  - PERIODIC: review period = the item's EOQ cycle rounded to whole weeks (config.REVIEW_PERIOD),
+              order-up-to level = expected demand over (review period + lead time) + safety stock
+  - ON_DEMAND: order EOQ only when the shelf is empty and nothing is on order (no safety stock)
 """
 
 import math
@@ -28,7 +28,7 @@ def z_value(service_level: float) -> float:
 
 
 def safety_stock(demand_std: float, lead_time_days: float, z: float) -> float:
-    """SS = z * sigma_L,  sigma_L = 일 수요 표준편차 * sqrt(리드타임)"""
+    """SS = z * sigma_L,  sigma_L = std of daily demand * sqrt(lead time)"""
     return z * demand_std * math.sqrt(lead_time_days)
 
 
@@ -38,7 +38,7 @@ def reorder_point(demand_mean: float, lead_time_days: float, ss: float) -> float
 
 
 def review_period(q: float, demand_mean: float) -> float:
-    """정기 검토 주기(일) = EOQ 주기(Q / 일평균 수요)를 round_to_days 단위로 반올림, 최소 min_days."""
+    """Review period (days) = EOQ cycle (Q / mean daily demand) rounded to a multiple of round_to_days, at least min_days."""
     step = config.REVIEW_PERIOD["round_to_days"]
     cycle = q / demand_mean if demand_mean > 0 else 0.0
     return float(max(config.REVIEW_PERIOD["min_days"], round(cycle / step) * step))
@@ -47,8 +47,8 @@ def review_period(q: float, demand_mean: float) -> float:
 def build_policy_row(item_id, abc, xyz, unit_price, demand_mean, demand_std,
                      group_policy: dict | None = None) -> dict:
     """
-    품목 하나의 정책 표 한 줄을 만든다. (mock과 실제 데이터가 같은 함수를 쓴다)
-    group_policy: 그룹 → 정책 배정. 없으면 config.GROUP_POLICY (비교 실험에서 config.GROUP_POLICY_VARIANTS 를 넘긴다)
+    Build one row of the policy table (used by both the mock and the real data).
+    group_policy: group -> policy assignment. Defaults to config.GROUP_POLICY (the comparison passes config.GROUP_POLICY_VARIANTS)
     """
     group = abc + xyz
     policy = (group_policy or config.GROUP_POLICY)[group]
@@ -67,15 +67,15 @@ def build_policy_row(item_id, abc, xyz, unit_price, demand_mean, demand_std,
 
     if policy == "PERIODIC":
         review = review_period(q, demand_mean)
-        # 정기 검토는 (검토주기 + 리드타임) 동안의 변동을 덮어야 한다
+        # periodic review must cover the variation over (review period + lead time)
         ss = mult * safety_stock(demand_std, review + lt_mean, z)
         order_up_to = demand_mean * (review + lt_mean) + ss
     else:
         ss = mult * safety_stock(demand_std, lt_mean, z)
         rop = reorder_point(demand_mean, lt_mean, ss)
 
-    # ON_DEMAND: 재주문점 없이 창고가 비면 EOQ 만큼 주문 (주문 시점 판단은 simulation.py)
-    # 리드타임 기대수요만큼만 주문하면 주문량이 1~2개라 거의 늘 품절이었다.
+    # ON_DEMAND: no reorder point; order EOQ when the shelf is empty (the timing is decided in simulation.py)
+    # Ordering only the lead-time demand gave orders of 1-2 units and almost constant stockouts.
     if policy == "ON_DEMAND":
         rop = 0.0
 
@@ -99,10 +99,10 @@ def build_policy_row(item_id, abc, xyz, unit_price, demand_mean, demand_std,
 
 def build_policy_table(item_stats: pd.DataFrame, group_policy: dict | None = None) -> pd.DataFrame:
     """
-    분류가 끝난 품목 통계표 → 정책 표.
+    Classified item statistics -> policy table.
 
-    입력(item_stats) 컬럼: item_id, abc, xyz, unit_price, demand_mean, demand_std
-    출력: schema.POLICY_TABLE_COLUMNS 형식
+    Input (item_stats) columns: item_id, abc, xyz, unit_price, demand_mean, demand_std
+    Output: schema.POLICY_TABLE_COLUMNS format
     """
     rows = [
         build_policy_row(r.item_id, r.abc, r.xyz, r.unit_price, r.demand_mean, r.demand_std, group_policy)
@@ -113,8 +113,8 @@ def build_policy_table(item_stats: pd.DataFrame, group_policy: dict | None = Non
 
 def build_baseline_table(policy_table: pd.DataFrame) -> pd.DataFrame:
     """
-    비교 기준 모델: 모든 품목에 단일 EOQ (안전재고 없음, 재주문점 = 리드타임 기대수요).
-    원 논문(Zabraoui et al., 2026)의 EOQ 모듈에 해당.
+    Baseline model: one EOQ for every item (no safety stock, reorder point = lead-time demand).
+    Corresponds to the EOQ module of the base paper (Zabraoui et al., 2026).
     """
     base = policy_table.copy()
     lt_mean = (config.LEAD_TIME["min_days"] + config.LEAD_TIME["max_days"]) / 2
@@ -132,10 +132,10 @@ def build_baseline_table(policy_table: pd.DataFrame) -> pd.DataFrame:
 
 def build_uniform_ss_table(policy_table: pd.DataFrame) -> pd.DataFrame:
     """
-    두 번째 비교 기준, 동일 서비스 수준 안전재고 정책(동일 SL): 모든 품목에 같은 서비스 수준(config.UNIFORM_SS)으로
-    안전재고를 둔 단일 정책. 안전재고 양이 아니라 서비스 수준(z)이 같다.
-    EOQ + 재주문점 + 안전재고, SS = z(서비스 수준) * 일 수요 표준편차 * sqrt(평균 리드타임).
-    "절감이 그룹별 차등 덕분인지, 그냥 안전재고를 넣어서인지"를 가르기 위한 기준이다.
+    Second benchmark, uniform service-level safety stock policy (Uniform SL): one policy with safety stock at the same
+    service level (config.UNIFORM_SS) for every item. The service level (z) is the same, not the amount of stock.
+    EOQ + reorder point + safety stock, SS = z(service level) * std of daily demand * sqrt(mean lead time).
+    Separates "savings from differentiating by group" from "savings from just adding safety stock".
     """
     base = build_baseline_table(policy_table)
     lt_mean = (config.LEAD_TIME["min_days"] + config.LEAD_TIME["max_days"]) / 2

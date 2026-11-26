@@ -1,12 +1,13 @@
 """
-M5 데이터에서 ABC-XYZ 분포가 실험에 쓸 만한지 확인하는 스크립트. (src/ 는 건드리지 않음)
+Preliminary check: is the ABC-XYZ distribution of the M5 data usable for the experiment? (does not use src/)
+Compares three departments and weekly vs monthly CV, which led to the choice of HOUSEHOLD_1 with weekly CV.
 
-실행 (레포 루트에서):  python explore/check_xyz.py
-출력: 터미널 표 + explore/xyz_check.md
+Run (from the repository root):  python explore/check_xyz.py   (needs tabulate)
+Output: tables in the terminal + explore/xyz_check.md
 
-분류 기준값은 config.CLASSIFICATION 에서 가져온다.
-  - ABC: 매출 내림차순 누적 비중(자기 자신 포함)이 abc_cutoffs[0] 이하면 A, abc_cutoffs[1] 이하면 B, 나머지 C
-  - XYZ: CV = 표준편차(모집단, ddof=0) / 평균. xyz_cutoffs[0] 이하 X, xyz_cutoffs[1] 이하 Y, 나머지 Z
+Classification thresholds come from config.CLASSIFICATION.
+  - ABC: cumulative revenue share (descending, including the item) <= abc_cutoffs[0] -> A, <= abc_cutoffs[1] -> B, else C
+  - XYZ: CV = std (population, ddof=0) / mean. <= xyz_cutoffs[0] -> X, <= xyz_cutoffs[1] -> Y, else Z
 """
 
 import sys
@@ -20,10 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import config  # noqa: E402
 
-# 이번 확인용 범위 (사용자 지정)
+# scope of this check
 STORE = "CA_1"
 DEPTS = ["HOUSEHOLD_1", "FOODS_3", "HOUSEHOLD_2"]
-D_START, D_END = 1577, 1941          # 마지막 365일
+D_START, D_END = 1577, 1941          # last 365 days
 DAY_COLS = [f"d_{i}" for i in range(D_START, D_END + 1)]
 
 ABC_CUT = config.CLASSIFICATION["abc_cutoffs"]
@@ -31,8 +32,8 @@ XYZ_CUT = config.CLASSIFICATION["xyz_cutoffs"]
 RAW = ROOT / config.DATA["raw_dir"]
 OUT_MD = Path(__file__).resolve().parent / "xyz_check.md"
 
-lines = []      # md 저장용
-notes = []      # 이상한 점
+lines = []      # lines for the md file
+notes = []      # things worth noting
 
 
 def out(text=""):
@@ -46,12 +47,12 @@ def table(df, index=True):
 
 
 # ---------------------------------------------------------------
-# 1) 데이터 읽기: 판매 파일은 청크로 읽으며 필요한 매장·부서 줄만 남긴다
+# 1) read data: the sales file is read in chunks, keeping only the store and departments needed
 # ---------------------------------------------------------------
 cal = pd.read_csv(RAW / "calendar.csv")
 cal = cal[cal["d"].isin(DAY_COLS)].copy()
 cal["month_key"] = cal["year"] * 100 + cal["month"]
-assert len(cal) == 365, "기간이 365일이 아님"
+assert len(cal) == 365, "period is not 365 days"
 
 id_cols = ["item_id", "dept_id", "store_id"]
 parts = []
@@ -68,31 +69,31 @@ prices = prices[(prices["store_id"] == STORE)
                 & (prices["item_id"].isin(sales["item_id"]))
                 & (prices["wm_yr_wk"].isin(weeks))]
 
-# 가격 데이터 자체 점검
+# check the price data itself
 dup = prices.duplicated(["item_id", "wm_yr_wk"]).sum()
 if dup:
-    notes.append(f"sell_prices 에 (품목, 주) 중복 {dup}건")
+    notes.append(f"sell_prices: {dup} duplicate (item, week) rows")
 bad_price = (prices["sell_price"].isna() | (prices["sell_price"] <= 0)).sum()
 if bad_price:
-    notes.append(f"가격이 비었거나 0 이하인 행 {bad_price}건")
+    notes.append(f"{bad_price} rows with a missing or non-positive price")
 
-# 덜 찬 구간(주·월) 확인
+# partial periods (weeks, months)
 week_days = cal.groupby("wm_yr_wk").size()
 month_days = cal.groupby("month_key").size()
 partial_w = week_days[week_days < 7]
 full_month_len = pd.to_datetime(cal["date"]).groupby(cal["month_key"]).first().dt.days_in_month
 partial_m = month_days[month_days < full_month_len]
 notes.append(
-    f"기간 경계 때문에 덜 찬 구간이 있음: 주 {len(weeks)}개 중 {len(partial_w)}개 "
-    f"({', '.join(f'{k}={v}일' for k, v in partial_w.items())}), "
-    f"월 {len(month_days)}개 중 {len(partial_m)}개 "
-    f"({', '.join(f'{k}={v}일' for k, v in partial_m.items())}). "
-    "덜 찬 구간은 합계가 작게 잡혀 CV를 키운다 → 아래 '덜 찬 구간 제외 시' 비교 참고"
+    f"The period boundaries create partial periods: {len(partial_w)} of {len(weeks)} weeks "
+    f"({', '.join(f'{k}={v} days' for k, v in partial_w.items())}), "
+    f"{len(partial_m)} of {len(month_days)} months "
+    f"({', '.join(f'{k}={v} days' for k, v in partial_m.items())}). "
+    "Partial periods have small totals and inflate the CV -> see 'without partial periods' below"
 )
 
 
 # ---------------------------------------------------------------
-# 2) 분류 함수
+# 2) classification functions
 # ---------------------------------------------------------------
 def abc(revenue: pd.Series) -> pd.Series:
     r = revenue.sort_values(ascending=False)
@@ -102,7 +103,7 @@ def abc(revenue: pd.Series) -> pd.Series:
 
 
 def cv_by(qty_long: pd.DataFrame, key: str, drop_keys=None) -> pd.Series:
-    """qty_long: item_id, key, qty. key 단위로 합한 뒤 품목별 CV."""
+    """qty_long: item_id, key, qty. Sum by key, then CV per item."""
     g = qty_long.groupby(["item_id", key])["qty"].sum()
     if drop_keys is not None:
         g = g[~g.index.get_level_values(key).isin(drop_keys)]
@@ -122,13 +123,13 @@ def grid(a: pd.Series, x: pd.Series) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------
-# 3) 부서별 확인
+# 3) check by department
 # ---------------------------------------------------------------
-out(f"# M5 ABC-XYZ 분포 확인 ({STORE}, d_{D_START}~d_{D_END})")
+out(f"# M5 ABC-XYZ distribution check ({STORE}, d_{D_START} ... d_{D_END})")
 out()
-out(f"- 기간: {cal['date'].iloc[0]} ~ {cal['date'].iloc[-1]} (365일)")
-out(f"- ABC 기준(누적 매출 비중): {ABC_CUT}, XYZ 기준(CV): {XYZ_CUT}  ← config.CLASSIFICATION")
-out("- CV는 모집단 표준편차(ddof=0) 사용")
+out(f"- Period: {cal['date'].iloc[0]} to {cal['date'].iloc[-1]} (365 days)")
+out(f"- ABC thresholds (cumulative revenue share): {ABC_CUT}, XYZ thresholds (CV): {XYZ_CUT}  <- config.CLASSIFICATION")
+out("- CV uses the population standard deviation (ddof=0)")
 out()
 
 overview, combos = [], []
@@ -139,7 +140,7 @@ for dept in DEPTS:
     s = sales[sales["dept_id"] == dept].set_index("item_id")[DAY_COLS]
     n_total = len(s)
 
-    # 가격 없는 주가 하나라도 있는 품목 제외
+    # exclude items with any week without a price
     n_weeks_priced = prices.groupby("item_id")["wm_yr_wk"].nunique().reindex(s.index, fill_value=0)
     no_price = n_weeks_priced < len(weeks)
     zero_sales = s.sum(axis=1) == 0
@@ -152,59 +153,60 @@ for dept in DEPTS:
     long = long.merge(prices[["item_id", "wm_yr_wk", "sell_price"]],
                       on=["item_id", "wm_yr_wk"], how="left")
     if long["sell_price"].isna().any():
-        notes.append(f"{dept}: 남은 품목인데 가격이 빈 행 {long['sell_price'].isna().sum()}건")
+        notes.append(f"{dept}: {long['sell_price'].isna().sum()} rows without a price among kept items")
     long["revenue"] = long["qty"] * long["sell_price"]
 
     revenue = long.groupby("item_id")["revenue"].sum()
     a = abc(revenue)
     zero_ratio = (long["qty"] == 0).mean()
 
-    # 기간 끝 28일 연속 판매 0 (단종·입고 중단 의심)
+    # zero sales in the last 28 days (likely discontinued or out of stock)
     tail_zero = (s.iloc[:, -28:].sum(axis=1) == 0).sum()
     if tail_zero:
-        notes.append(f"{dept}: 남은 품목 중 마지막 28일 판매가 전부 0인 품목 {tail_zero}개 (단종·재고 없음 의심)")
+        notes.append(f"{dept}: {tail_zero} kept items have zero sales in the last 28 days (likely discontinued or out of stock)")
 
     overview.append({
-        "부서": dept, "전체": n_total,
-        "제외_가격없는주": int(no_price.sum()),
-        "제외_판매합0": int((zero_sales & ~no_price).sum()),
-        "(두 사유 모두)": int((zero_sales & no_price).sum()),
-        "남은 품목": int(keep.sum()),
-        "판매0인 날 비율": zero_ratio,
+        "department": dept, "total": n_total,
+        "excluded_no_price_week": int(no_price.sum()),
+        "excluded_zero_sales": int((zero_sales & ~no_price).sum()),
+        "(both reasons)": int((zero_sales & no_price).sum()),
+        "kept": int(keep.sum()),
+        "zero-sales day share": zero_ratio,
     })
 
     out(f"## {dept}")
     out()
-    out(f"전체 {n_total}개 → 가격 없는 주 있음 {int(no_price.sum())}개 제외, "
-        f"판매합 0 {int((zero_sales & ~no_price).sum())}개 추가 제외 → 남은 {int(keep.sum())}개")
-    out(f"(판매합 0이면서 가격 없는 주도 있는 품목 {int((zero_sales & no_price).sum())}개는 가격 사유로 셈)")
+    out(f"{n_total} items -> {int(no_price.sum())} excluded for a week without a price, "
+        f"{int((zero_sales & ~no_price).sum())} more for zero sales -> {int(keep.sum())} kept")
+    out(f"({int((zero_sales & no_price).sum())} items with both zero sales and a week without a price are counted "
+        "under the price reason)")
     out()
-    out(f"일별 판매량 0인 날 비율: {zero_ratio:.1%}")
+    out(f"Share of days with zero sales: {zero_ratio:.1%}")
     out()
     abc_cnt = a.value_counts().reindex(list("ABC"), fill_value=0)
-    out("ABC 분포: " + ", ".join(f"{k} {v}개" for k, v in abc_cnt.items()))
+    out("ABC distribution: " + ", ".join(f"{k} {v}" for k, v in abc_cnt.items()))
     out()
 
-    for unit, key, partial in [("주별", "wm_yr_wk", partial_w.index), ("월별", "month_key", partial_m.index)]:
+    for unit, key, partial in [("Weekly", "wm_yr_wk", partial_w.index), ("Monthly", "month_key", partial_m.index)]:
         cv = cv_by(long, key)
         n_bad = int((~np.isfinite(cv)).sum())
         if n_bad:
-            notes.append(f"{dept} {unit}: CV가 NaN/inf인 품목 {n_bad}개")
+            notes.append(f"{dept} {unit}: {n_bad} items with NaN/inf CV")
         x = xyz(cv)
         g = grid(a, x)
 
-        # 덜 찬 구간 제외 시 XYZ가 바뀌는 품목 수
+        # number of items whose XYZ changes without partial periods
         x2 = xyz(cv_by(long, key, drop_keys=partial))
         changed = int((x != x2).sum())
         g2 = grid(a, x2)
 
         xyz_cnt = x.value_counts().reindex(list("XYZ"), fill_value=0)
-        out(f"### {unit} XYZ (CV 중앙값 {cv.median():.2f})")
+        out(f"### {unit} XYZ (median CV {cv.median():.2f})")
         out()
-        out("XYZ 분포: " + ", ".join(f"{k} {v}개" for k, v in xyz_cnt.items()))
+        out("XYZ distribution: " + ", ".join(f"{k} {v}" for k, v in xyz_cnt.items()))
         out()
         table(g.astype(str))
-        out(f"덜 찬 {unit[0]} 구간을 빼고 계산하면 XYZ가 바뀌는 품목: {changed}개 / {len(x)}개")
+        out(f"Items whose XYZ changes when partial periods are dropped: {changed} / {len(x)}")
         out()
 
         cells = g.values.ravel()
@@ -212,46 +214,46 @@ for dept in DEPTS:
         ent = -(p[p > 0] * np.log(p[p > 0])).sum() / np.log(9)
         cells2 = g2.values.ravel()
         combos.append({
-            "부서": dept, "집계": unit, "품목 수": int(cells.sum()),
-            "균등도(엔트로피, 1=완전균등)": ent,
-            "최소 그룹": int(cells.min()),
-            "0개 그룹": int((cells == 0).sum()),
-            "5개 미만 그룹": int((cells < 5).sum()),
-            "(덜 찬 구간 제외 시) 5개 미만 그룹": int((cells2 < 5).sum()),
+            "department": dept, "period": unit, "items": int(cells.sum()),
+            "evenness (entropy, 1 = uniform)": ent,
+            "smallest group": int(cells.min()),
+            "empty groups": int((cells == 0).sum()),
+            "groups < 5": int((cells < 5).sum()),
+            "groups < 5 (without partial periods)": int((cells2 < 5).sum()),
         })
 
 # ---------------------------------------------------------------
-# 4) 요약
+# 4) summary
 # ---------------------------------------------------------------
-out("## 요약")
+out("## Summary")
 out()
-out("### 부서별 품목 처리")
+out("### Items by department")
 out()
-table(pd.DataFrame(overview).assign(**{"판매0인 날 비율": lambda d: d["판매0인 날 비율"].map("{:.1%}".format)}),
+table(pd.DataFrame(overview).assign(**{"zero-sales day share": lambda d: d["zero-sales day share"].map("{:.1%}".format)}),
       index=False)
 
-cdf = pd.DataFrame(combos).sort_values("균등도(엔트로피, 1=완전균등)", ascending=False)
-out("### 부서 × 집계 단위별 9개 그룹 채움 (균등도 높은 순)")
+cdf = pd.DataFrame(combos).sort_values("evenness (entropy, 1 = uniform)", ascending=False)
+out("### Filling of the 9 groups by department x period (most even first)")
 out()
 table(cdf, index=False)
 
 best = cdf.iloc[0]
-out(f"- 9개 그룹이 가장 고르게 채워지는 조합: **{best['부서']} · {best['집계']}** "
-    f"(균등도 {best['균등도(엔트로피, 1=완전균등)']:.3f}, 최소 그룹 {best['최소 그룹']}개)")
-weak = cdf[cdf["5개 미만 그룹"] > 0]
+out(f"- Most even filling of the 9 groups: **{best['department']} / {best['period']}** "
+    f"(evenness {best['evenness (entropy, 1 = uniform)']:.3f}, smallest group {best['smallest group']} items)")
+weak = cdf[cdf["groups < 5"] > 0]
 if len(weak):
     for _, r in weak.iterrows():
-        out(f"- 0개 또는 5개 미만 그룹이 있는 조합: {r['부서']} · {r['집계']} "
-            f"(최소 그룹 {r['최소 그룹']}개, 0개 그룹 {r['0개 그룹']}개, 5개 미만 그룹 {r['5개 미만 그룹']}개)")
+        out(f"- Combination with empty or small (< 5) groups: {r['department']} / {r['period']} "
+            f"(smallest group {r['smallest group']}, empty groups {r['empty groups']}, groups < 5 {r['groups < 5']})")
 else:
-    out("- 0개이거나 5개 미만인 그룹이 있는 조합: 없음")
+    out("- No combination has empty or small (< 5) groups")
 out()
 
-out("### 계산 중 확인된 점")
+out("### Notes")
 out()
 for n in notes:
     out(f"- {n}")
 out()
 
 OUT_MD.write_text("\n".join(lines), encoding="utf-8")
-print(f"저장 → {OUT_MD.relative_to(ROOT)}")
+print(f"Saved -> {OUT_MD.relative_to(ROOT)}")

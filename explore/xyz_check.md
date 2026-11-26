@@ -1,21 +1,21 @@
-# M5 ABC-XYZ 분포 확인 (CA_1, d_1577~d_1941)
+# M5 ABC-XYZ distribution check (CA_1, d_1577 ... d_1941)
 
-- 기간: 2015-05-24 ~ 2016-05-22 (365일)
-- ABC 기준(누적 매출 비중): (0.8, 0.95), XYZ 기준(CV): (0.5, 1.0)  ← config.CLASSIFICATION
-- CV는 모집단 표준편차(ddof=0) 사용
+- Period: 2015-05-24 to 2016-05-22 (365 days)
+- ABC thresholds (cumulative revenue share): (0.8, 0.95), XYZ thresholds (CV): (0.5, 1.0)  <- config.CLASSIFICATION
+- CV uses the population standard deviation (ddof=0)
 
 ## HOUSEHOLD_1
 
-전체 532개 → 가격 없는 주 있음 1개 제외, 판매합 0 0개 추가 제외 → 남은 531개
-(판매합 0이면서 가격 없는 주도 있는 품목 0개는 가격 사유로 셈)
+532 items -> 1 excluded for a week without a price, 0 more for zero sales -> 531 kept
+(0 items with both zero sales and a week without a price are counted under the price reason)
 
-일별 판매량 0인 날 비율: 46.2%
+Share of days with zero sales: 46.2%
 
-ABC 분포: A 267개, B 151개, C 113개
+ABC distribution: A 267, B 151, C 113
 
-### 주별 XYZ (CV 중앙값 0.54)
+### Weekly XYZ (median CV 0.54)
 
-XYZ 분포: X 233개, Y 229개, Z 69개
+XYZ distribution: X 233, Y 229, Z 69
 
 | ABC   |   X |   Y |   Z |
 |-------|-----|-----|-----|
@@ -23,11 +23,11 @@ XYZ 분포: X 233개, Y 229개, Z 69개
 | B     |  50 |  89 |  12 |
 | C     |  13 |  59 |  41 |
 
-덜 찬 주 구간을 빼고 계산하면 XYZ가 바뀌는 품목: 26개 / 531개
+Items whose XYZ changes when partial periods are dropped: 26 / 531
 
-### 월별 XYZ (CV 중앙값 0.38)
+### Monthly XYZ (median CV 0.38)
 
-XYZ 분포: X 370개, Y 134개, Z 27개
+XYZ distribution: X 370, Y 134, Z 27
 
 | ABC   |   X |   Y |   Z |
 |-------|-----|-----|-----|
@@ -35,20 +35,20 @@ XYZ 분포: X 370개, Y 134개, Z 27개
 | B     | 106 |  42 |   3 |
 | C     |  56 |  42 |  15 |
 
-덜 찬 월 구간을 빼고 계산하면 XYZ가 바뀌는 품목: 42개 / 531개
+Items whose XYZ changes when partial periods are dropped: 42 / 531
 
 ## FOODS_3
 
-전체 823개 → 가격 없는 주 있음 4개 제외, 판매합 0 0개 추가 제외 → 남은 819개
-(판매합 0이면서 가격 없는 주도 있는 품목 0개는 가격 사유로 셈)
+823 items -> 4 excluded for a week without a price, 0 more for zero sales -> 819 kept
+(0 items with both zero sales and a week without a price are counted under the price reason)
 
-일별 판매량 0인 날 비율: 44.4%
+Share of days with zero sales: 44.4%
 
-ABC 분포: A 327개, B 256개, C 236개
+ABC distribution: A 327, B 256, C 236
 
-### 주별 XYZ (CV 중앙값 0.61)
+### Weekly XYZ (median CV 0.61)
 
-XYZ 분포: X 268개, Y 387개, Z 164개
+XYZ distribution: X 268, Y 387, Z 164
 
 | ABC   |   X |   Y |   Z |
 |-------|-----|-----|-----|
@@ -56,11 +56,11 @@ XYZ 분포: X 268개, Y 387개, Z 164개
 | B     |  75 | 142 |  39 |
 | C     |   9 | 121 | 106 |
 
-덜 찬 주 구간을 빼고 계산하면 XYZ가 바뀌는 품목: 18개 / 819개
+Items whose XYZ changes when partial periods are dropped: 18 / 819
 
-### 월별 XYZ (CV 중앙값 0.46)
+### Monthly XYZ (median CV 0.46)
 
-XYZ 분포: X 453개, Y 276개, Z 90개
+XYZ distribution: X 453, Y 276, Z 90
 
 | ABC   |   X |   Y |   Z |
 |-------|-----|-----|-----|
@@ -68,20 +68,20 @@ XYZ 분포: X 453개, Y 276개, Z 90개
 | B     | 152 |  86 |  18 |
 | C     |  70 | 109 |  57 |
 
-덜 찬 월 구간을 빼고 계산하면 XYZ가 바뀌는 품목: 67개 / 819개
+Items whose XYZ changes when partial periods are dropped: 67 / 819
 
 ## HOUSEHOLD_2
 
-전체 515개 → 가격 없는 주 있음 0개 제외, 판매합 0 0개 추가 제외 → 남은 515개
-(판매합 0이면서 가격 없는 주도 있는 품목 0개는 가격 사유로 셈)
+515 items -> 0 excluded for a week without a price, 0 more for zero sales -> 515 kept
+(0 items with both zero sales and a week without a price are counted under the price reason)
 
-일별 판매량 0인 날 비율: 73.7%
+Share of days with zero sales: 73.7%
 
-ABC 분포: A 266개, B 139개, C 110개
+ABC distribution: A 266, B 139, C 110
 
-### 주별 XYZ (CV 중앙값 0.89)
+### Weekly XYZ (median CV 0.89)
 
-XYZ 분포: X 44개, Y 274개, Z 197개
+XYZ distribution: X 44, Y 274, Z 197
 
 | ABC   |   X |   Y |   Z |
 |-------|-----|-----|-----|
@@ -89,11 +89,11 @@ XYZ 분포: X 44개, Y 274개, Z 197개
 | B     |   0 |  73 |  66 |
 | C     |   0 |  15 |  95 |
 
-덜 찬 주 구간을 빼고 계산하면 XYZ가 바뀌는 품목: 17개 / 515개
+Items whose XYZ changes when partial periods are dropped: 17 / 515
 
-### 월별 XYZ (CV 중앙값 0.57)
+### Monthly XYZ (median CV 0.57)
 
-XYZ 분포: X 210개, Y 255개, Z 50개
+XYZ distribution: X 210, Y 255, Z 50
 
 | ABC   |   X |   Y |   Z |
 |-------|-----|-----|-----|
@@ -101,36 +101,36 @@ XYZ 분포: X 210개, Y 255개, Z 50개
 | B     |  47 |  85 |   7 |
 | C     |  11 |  64 |  35 |
 
-덜 찬 월 구간을 빼고 계산하면 XYZ가 바뀌는 품목: 62개 / 515개
+Items whose XYZ changes when partial periods are dropped: 62 / 515
 
-## 요약
+## Summary
 
-### 부서별 품목 처리
+### Items by department
 
-| 부서        |   전체 |   제외_가격없는주 |   제외_판매합0 |   (두 사유 모두) |   남은 품목 | 판매0인 날 비율   |
-|-------------|--------|-------------------|----------------|------------------|-------------|-------------------|
-| HOUSEHOLD_1 |    532 |                 1 |              0 |                0 |         531 | 46.2%             |
-| FOODS_3     |    823 |                 4 |              0 |                0 |         819 | 44.4%             |
-| HOUSEHOLD_2 |    515 |                 0 |              0 |                0 |         515 | 73.7%             |
+| department   |   total |   excluded_no_price_week |   excluded_zero_sales |   (both reasons) |   kept | zero-sales day share   |
+|--------------|---------|--------------------------|-----------------------|------------------|--------|------------------------|
+| HOUSEHOLD_1  |     532 |                        1 |                     0 |                0 |    531 | 46.2%                  |
+| FOODS_3      |     823 |                        4 |                     0 |                0 |    819 | 44.4%                  |
+| HOUSEHOLD_2  |     515 |                        0 |                     0 |                0 |    515 | 73.7%                  |
 
-### 부서 × 집계 단위별 9개 그룹 채움 (균등도 높은 순)
+### Filling of the 9 groups by department x period (most even first)
 
-| 부서        | 집계   |   품목 수 |   균등도(엔트로피, 1=완전균등) |   최소 그룹 |   0개 그룹 |   5개 미만 그룹 |   (덜 찬 구간 제외 시) 5개 미만 그룹 |
-|-------------|--------|-----------|--------------------------------|-------------|------------|-----------------|--------------------------------------|
-| FOODS_3     | 주별   |       819 |                          0.898 |           9 |          0 |               0 |                                    0 |
-| FOODS_3     | 월별   |       819 |                          0.890 |          15 |          0 |               0 |                                    0 |
-| HOUSEHOLD_1 | 주별   |       531 |                          0.863 |          12 |          0 |               0 |                                    0 |
-| HOUSEHOLD_2 | 월별   |       515 |                          0.841 |           7 |          0 |               0 |                                    0 |
-| HOUSEHOLD_1 | 월별   |       531 |                          0.796 |           3 |          0 |               1 |                                    1 |
-| HOUSEHOLD_2 | 주별   |       515 |                          0.782 |           0 |          2 |               2 |                                    2 |
+| department   | period   |   items |   evenness (entropy, 1 = uniform) |   smallest group |   empty groups |   groups < 5 |   groups < 5 (without partial periods) |
+|--------------|----------|---------|-----------------------------------|------------------|----------------|--------------|----------------------------------------|
+| FOODS_3      | Weekly   |     819 |                             0.898 |                9 |              0 |            0 |                                      0 |
+| FOODS_3      | Monthly  |     819 |                             0.890 |               15 |              0 |            0 |                                      0 |
+| HOUSEHOLD_1  | Weekly   |     531 |                             0.863 |               12 |              0 |            0 |                                      0 |
+| HOUSEHOLD_2  | Monthly  |     515 |                             0.841 |                7 |              0 |            0 |                                      0 |
+| HOUSEHOLD_1  | Monthly  |     531 |                             0.796 |                3 |              0 |            1 |                                      1 |
+| HOUSEHOLD_2  | Weekly   |     515 |                             0.782 |                0 |              2 |            2 |                                      2 |
 
-- 9개 그룹이 가장 고르게 채워지는 조합: **FOODS_3 · 주별** (균등도 0.898, 최소 그룹 9개)
-- 0개 또는 5개 미만 그룹이 있는 조합: HOUSEHOLD_1 · 월별 (최소 그룹 3개, 0개 그룹 0개, 5개 미만 그룹 1개)
-- 0개 또는 5개 미만 그룹이 있는 조합: HOUSEHOLD_2 · 주별 (최소 그룹 0개, 0개 그룹 2개, 5개 미만 그룹 2개)
+- Most even filling of the 9 groups: **FOODS_3 / Weekly** (evenness 0.898, smallest group 9 items)
+- Combination with empty or small (< 5) groups: HOUSEHOLD_1 / Monthly (smallest group 3, empty groups 0, groups < 5 1)
+- Combination with empty or small (< 5) groups: HOUSEHOLD_2 / Weekly (smallest group 0, empty groups 2, groups < 5 2)
 
-### 계산 중 확인된 점
+### Notes
 
-- 기간 경계 때문에 덜 찬 구간이 있음: 주 53개 중 2개 (11517=6일, 11617=2일), 월 13개 중 2개 (201505=8일, 201605=22일). 덜 찬 구간은 합계가 작게 잡혀 CV를 키운다 → 아래 '덜 찬 구간 제외 시' 비교 참고
-- HOUSEHOLD_1: 남은 품목 중 마지막 28일 판매가 전부 0인 품목 9개 (단종·재고 없음 의심)
-- FOODS_3: 남은 품목 중 마지막 28일 판매가 전부 0인 품목 21개 (단종·재고 없음 의심)
-- HOUSEHOLD_2: 남은 품목 중 마지막 28일 판매가 전부 0인 품목 13개 (단종·재고 없음 의심)
+- The period boundaries create partial periods: 2 of 53 weeks (11517=6 days, 11617=2 days), 2 of 13 months (201505=8 days, 201605=22 days). Partial periods have small totals and inflate the CV -> see 'without partial periods' below
+- HOUSEHOLD_1: 9 kept items have zero sales in the last 28 days (likely discontinued or out of stock)
+- FOODS_3: 21 kept items have zero sales in the last 28 days (likely discontinued or out of stock)
+- HOUSEHOLD_2: 13 kept items have zero sales in the last 28 days (likely discontinued or out of stock)

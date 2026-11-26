@@ -3,3 +3,4 @@ pandas
 scipy
 matplotlib
 pytest
+tabulate    # explore/check_xyz.py only
