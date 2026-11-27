@@ -39,6 +39,9 @@ COST = {
     "order_cost": 40.0,           # S: cost per order
     "holding_rate": 0.20,         # H = unit price x holding_rate (per year)
     "lost_sale_cost_rate": 1.0,   # cost per lost unit = unit price x this value (lost sale)
+    # Extra multiplier on the lost-sale cost by ABC class (1.0 = same for all items, the base case).
+    # Used by the lost-sale-cost-by-class experiment (LOST_SALE_BY_CLASS).
+    "lost_sale_class_mult": {"A": 1.0, "B": 1.0, "C": 1.0},
     "days_per_year": 365,
 }
 
@@ -83,6 +86,11 @@ UNIFORM_SS = {"service_level": 0.95}
 #                   Shows what the simple policies (periodic review, order on demand) cost.
 GROUP_POLICY_VARIANTS = {
     "low_groups_eoq": {**GROUP_POLICY, "BZ": "EOQ", "CY": "EOQ", "CZ": "EOQ"},
+    # ax_rop: AX uses EOQ_ROP (safety stock multiplier 1.0) instead of EOQ_SS (0.5), so A items are never protected
+    #         less than in the Uniform SL. Diagnostic only, added after the lost-sale-cost-by-class result.
+    "ax_rop": {**GROUP_POLICY, "AX": "EOQ_ROP"},
+    # ax_rop_low_eoq: both changes (AX with multiplier 1.0, and plain EOQ for BZ, CY, CZ). Diagnostic only.
+    "ax_rop_low_eoq": {**GROUP_POLICY, "AX": "EOQ_ROP", "BZ": "EOQ", "CY": "EOQ", "CZ": "EOQ"},
 }
 
 # Safety stock multiplier by policy (low for AX, high for AZ, and so on)
@@ -125,6 +133,19 @@ SENSITIVITY = {
     "holding_rate": [0.5, 1.0, 2.0],
     "lead_time_scale": [1.0, 1.5, 2.0],     # multiplies lead time [min, max] and rounds (1.5 -> 5-11 days, 2.0 -> 6-14 days)
     "lost_sale_cost_rate": [0.5, 1.0, 2.0], # the savings come from lower stockout cost, so this assumption is checked too
+}
+
+# ---------------------------------------------------------------
+# Lost-sale cost by ABC class (experiments.lost_sale_by_class)
+# The base case prices a lost unit at unit price x 1.0 for every item, so it gives no reward for protecting A items
+# more. These settings make a lost A unit cost more and a lost C unit cost less, to check whether the differentiated
+# service levels of ABC-XYZ pay off when stockout losses differ by class. The policy tables stay the same
+# (policies do not use the lost-sale cost); only the cost of the lost units changes.
+# ---------------------------------------------------------------
+LOST_SALE_BY_CLASS = {
+    "A x1, B x1, C x1 (base)": {"A": 1.0, "B": 1.0, "C": 1.0},
+    "A x2, B x1, C x0.5": {"A": 2.0, "B": 1.0, "C": 0.5},
+    "A x4, B x1, C x0.25": {"A": 4.0, "B": 1.0, "C": 0.25},
 }
 
 # ---------------------------------------------------------------

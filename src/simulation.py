@@ -127,7 +127,8 @@ def _run(row, demand: np.ndarray, lead: np.ndarray, s: dict) -> dict:
     avg_inv = inv_sum / measured
     order_cost = n_orders * s["order_cost"] * annual
     holding_cost = avg_inv * price * s["holding_rate"]   # average stock x unit price x annual holding rate = annual holding cost
-    stockout_cost = lost_total * price * s["lost_sale_cost_rate"] * annual
+    class_mult = s.get("lost_sale_class_mult", {}).get(row["abc"], 1.0)   # lost-sale cost multiplier of the ABC class
+    stockout_cost = lost_total * price * s["lost_sale_cost_rate"] * class_mult * annual
     total_demand = demand[:, warmup:].sum(axis=1)
     fill_rate = np.where(total_demand > 0, 1 - lost_total / np.where(total_demand > 0, total_demand, 1), 1.0)
     return {

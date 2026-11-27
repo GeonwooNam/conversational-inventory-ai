@@ -3,6 +3,7 @@ Run everything.
 
   python main.py          # real data (needs M5 in data/raw)
   python main.py --mock   # simulation only, on a mock policy table
+  python main.py --only lost-sale-class   # only the lost-sale-cost-by-class experiment (about 2-3 minutes)
 """
 
 import argparse
@@ -29,8 +30,9 @@ def run_mock():
     print("Saved result -> results/mock_result.csv")
 
 
-def run_full():
-    from src import data_prep, classification, experiments, whatif
+def load_data():
+    """M5 -> item statistics with ABC and XYZ classes, and the demand history."""
+    from src import data_prep, classification
 
     sales, calendar, prices = data_prep.load_raw()
     daily = data_prep.to_item_daily(sales, calendar)
@@ -40,7 +42,23 @@ def run_full():
 
     stats["abc"] = classification.abc_classify(stats).values
     stats["xyz"] = stats["item_id"].map(classification.xyz_classify(data_prep.weekly_sales(daily)))
+    return stats, history
 
+
+def run_lost_sale_by_class(stats, history):
+    """Lost-sale cost by ABC class (config.LOST_SALE_BY_CLASS)."""
+    from src import experiments
+
+    out = experiments.lost_sale_by_class(stats, history)
+    out.to_csv(RESULTS / "5_3_lost_sale_by_class.csv", index=False)
+    experiments.plot_lost_sale_by_class(out, RESULTS / "5_3_lost_sale_by_class.png")
+    print("Saved -> results/5_3_lost_sale_by_class.csv, .png")
+
+
+def run_full():
+    from src import experiments, whatif
+
+    stats, history = load_data()
     proposed_table = policy.build_policy_table(stats)
     schema.validate_policy_table(proposed_table)
     schema.validate_demand_history(history, proposed_table)
@@ -63,6 +81,9 @@ def run_full():
     sens.to_csv(RESULTS / "5_3_sensitivity.csv", index=False)
     experiments.plot_sensitivity(sens, RESULTS / "5_3_sensitivity.png")
 
+    # 5.3 lost-sale cost by ABC class: does differentiation pay off when stockout losses differ by class?
+    run_lost_sale_by_class(stats, history)
+
     # 5.4 what-if: how cost and stockouts by group change when conditions change
     wi = whatif.run_scenarios(stats, history)
     wi.to_csv(RESULTS / "5_4_whatif.csv", index=False)
@@ -73,6 +94,12 @@ def run_full():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--mock", action="store_true")
+    parser.add_argument("--only", choices=["lost-sale-class"], help="run one experiment only")
     args = parser.parse_args()
     RESULTS.mkdir(exist_ok=True)
-    run_mock() if args.mock else run_full()
+    if args.mock:
+        run_mock()
+    elif args.only == "lost-sale-class":
+        run_lost_sale_by_class(*load_data())
+    else:
+        run_full()
